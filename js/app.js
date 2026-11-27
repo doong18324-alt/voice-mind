@@ -50,7 +50,7 @@ function home() {
     <div class="grid g3" style="margin-top:14px"><div class="kpi"><div class="k">측정</div><div class="v">${all.length}<small>회</small></div></div><div class="kpi"><div class="k">참여자</div><div class="v">${new Set(all.map(s => s.subject.code)).size}<small>명</small></div></div><div class="kpi"><div class="k">전송 대기</div><div class="v">${pending()}<small>건</small></div></div></div>
     <div class="sechead"><h3>최근 측정</h3><a href="#/settings">설정</a></div>
     <div class="card list">${all.slice(0, 30).map(s => `<a class="it" href="#/result/${s.id}" style="color:inherit"><div class="grow"><div class="ttl">${esc(s.subject.code)}${s.subject.name ? ' · ' + esc(s.subject.name) : ''} <span class="badge ${lvCls(s.level)}">${lvLabel(s.level)}</span></div><div class="sub">${fmtDate(s.time, true)} · ${esc(s.summary)}</div></div></a>`).join('') || '<p class="muted">아직 측정 기록이 없습니다.</p>'}</div>
-    <p class="muted" style="margin-top:20px;font-size:13px">선별·건강관리 참고용 도구이며 우울증을 진단하지 않습니다. 녹음 원음은 저장하거나 전송하지 않고, 기기 안에서 계산한 음성 지표와 설문 결과만 남깁니다.${st.sync ? ' 결과는 학교 구글 시트로 자동 전송됩니다.' : ''}</p>
+    <p class="muted" style="margin-top:20px;font-size:13px">선별·건강관리 참고용 도구이며 우울증을 진단하지 않습니다. 녹음 원음은 저장하거나 전송하지 않고, 기기 안에서 계산한 음성 지표와 설문 결과만 남깁니다.</p>
   </div>`;
 }
 const lvCls = l => ({ ok: 'lv-ok', note: 'lv-note', warn: 'lv-warn', risk: 'lv-risk' }[l] || 'lv-none');
