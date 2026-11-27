@@ -64,8 +64,12 @@ export function analyzeSpeech(x) {
   for (const [a, b] of segs) for (let i = a; i < b; i++) { const r = yin(x, i * HOP); if (r) { f0[i] = r.f0; ap[i] = r.ap; } }
   // 옥타브 튐 제거: 5프레임 중앙값과 0.6~1.6배 밖이면 버림
   const f0c = f0.map((v, i) => { if (v == null) return null; const w = f0.slice(Math.max(0, i - 2), i + 3).filter(Boolean); const m = median(w); return m && v > 0.6 * m && v < 1.6 * m ? v : null; });
+  // 발화 전체 중앙값 기준으로 0.6~1.7배 밖은 옥타브 오류로 보고 제외
+  const gm = median(f0c.filter(Boolean));
+  for (let i = 0; i < n; i++) if (f0c[i] && gm && (f0c[i] < 0.6 * gm || f0c[i] > 1.7 * gm)) f0c[i] = null;
   const voiced = f0c.map((v, i) => v ? i : -1).filter(i => i >= 0);
   const st = voiced.map(i => 12 * Math.log2(f0c[i] / 100));
+  const rsd = a => a.length > 10 ? (pct(a, 75) - pct(a, 25)) / 1.349 : sd(a);
   const hnr = voiced.map(i => { const c = 1 - ap[i]; return 10 * Math.log10(c / (1 - c)); });
   const per = [], amp = [];
   for (let k = 1; k < voiced.length; k++) if (voiced[k] === voiced[k - 1] + 1) {
@@ -99,8 +103,8 @@ export function analyzeSpeech(x) {
     pauseMean: mean(pauses), pauseMax: pauses.length ? Math.max(...pauses) : 0,
     pauseRatio: spanSec ? 1 - speechSec / spanSec : null,
     f0Mean: voiced.length ? 100 * 2 ** (mean(st) / 12) : null,
-    f0SdSt: sd(st), f0RangeSt: st.length > 10 ? pct(st, 95) - pct(st, 5) : null,
-    intSd: sd(spDb), intRange: spDb.length > 10 ? pct(spDb, 95) - pct(spDb, 5) : null,
+    f0SdSt: rsd(st), f0RangeSt: st.length > 10 ? pct(st, 95) - pct(st, 5) : null,
+    intSd: rsd(spDb), intRange: spDb.length > 10 ? pct(spDb, 95) - pct(spDb, 5) : null,
     hnr: mean(hnr), jitterApprox: per.length ? mean(per) * 100 : null, shimmerApprox: mean(amp),
     voicedRatio: speechFrames ? voiced.length / speechFrames : null
   };

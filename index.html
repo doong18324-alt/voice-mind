@@ -32,6 +32,22 @@
 .ft{width:100%;border-collapse:collapse;font-size:15px}
 .ft td{padding:7px 4px;border-bottom:1px solid rgba(127,127,127,.18);vertical-align:top}
 .ft td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.radar{width:100%;max-width:420px;display:block;margin:4px auto 0}
+.radar .rl{font-size:12.5px;font-weight:600;fill:var(--label2)}
+.radar .rv{font-size:15px;font-weight:700;fill:#5856d6}
+.rpoly{transform-origin:170px 160px;animation:grow .9s cubic-bezier(.2,.8,.2,1)}
+@keyframes grow{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
+.radar-card{background:linear-gradient(160deg,rgba(184,169,255,.16),rgba(88,86,214,.05)),var(--card,#fff)}
+.big{font-size:40px;font-weight:800;letter-spacing:-.04em;line-height:1.1}
+.big small{font-size:16px;color:var(--label2);font-weight:600}
+.legend{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-size:12.5px;margin-top:4px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.axis .v small{font-size:13px;margin-left:6px}.axis .up{color:#34c759}.axis .down{color:#ff9500}
+.mbar{height:6px;border-radius:4px;background:var(--fill2);overflow:hidden;margin:6px 0 8px}
+.mbar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#b8a9ff,#5856d6)}
+.axis .sub{font-size:13px}.axis .tip{font-size:12px;margin-top:4px}
+details.card summary{cursor:pointer;list-style:none}details.card summary::-webkit-details-marker{display:none}
+details.card[open] summary{margin-bottom:8px}
 </style>
 </head>
 <body>

@@ -176,6 +176,39 @@ function finish(ans) {
   location.hash = '#/result/' + s.id;
 }
 
+
+/* ---------- 레이더 차트 ---------- */
+// 임시 기준(검증 전): 바깥쪽일수록 건강한 방향. 문헌의 변화 방향과 지역사회 성인·노인 대략 범위로 0~100 환산
+const clamp = v => Math.max(0, Math.min(100, v));
+const lin = (v, lo, hi) => v == null ? null : clamp((v - lo) / (hi - lo) * 100);
+const AXES = [
+  { k: 'speed', label: '말 속도', icon: '⏱', f: (v) => lin(v.articRate, 2.5, 5.5), val: v => v.articRate != null ? `${round(v.articRate, 1)} 음절/초` : '-', tip: '말을 또박또박 이어 가는 빠르기' },
+  { k: 'flow', label: '말 흐름', icon: '〰', f: (v) => { const a = lin(v.pauseMean, 1.8, 0.5), b = lin(v.pauseRatio, 0.6, 0.2); return a == null || b == null ? (a ?? b) : (a + b) / 2; }, val: v => v.pauseMean != null ? `쉼 평균 ${round(v.pauseMean, 2)}초` : '-', tip: '머뭇거림 없이 이어지는 정도' },
+  { k: 'melody', label: '억양', icon: '♪', f: (v) => lin(v.f0SdSt, 0.8, 3.5), val: v => v.f0SdSt != null ? `${round(v.f0SdSt, 1)} 반음` : '-', tip: '목소리 높낮이의 생동감' },
+  { k: 'energy', label: '목소리 힘', icon: '◉', f: (v) => lin(v.intSd, 3, 10), val: v => v.intSd != null ? `${round(v.intSd, 1)} dB` : '-', tip: '크고 작게 강약을 주는 정도' },
+  { k: 'clarity', label: '음색', icon: '✦', f: (v) => lin(v.hnr, 6, 18), val: v => v.hnr != null ? `${round(v.hnr, 1)} dB` : '-', tip: '맑고 안정된 목소리' },
+  { k: 'mood', label: '마음 설문', icon: '♥', f: (v, s) => s.phq ? clamp(100 - s.phq.total * 5) : null, val: (v, s) => s.phq ? `PHQ-9 ${s.phq.total}점` : '-', tip: '지난 2주 마음 상태(PHQ-9)' }
+];
+const scoresOf = s => AXES.map(a => { const v = a.f(s.voice || {}, s); return v == null ? null : Math.round(v); });
+const band = v => v == null ? ['-', 'lv-none'] : v >= 65 ? ['좋음', 'lv-ok'] : v >= 40 ? ['보통', 'lv-note'] : ['살펴보기', 'lv-warn'];
+
+function radarSvg(cur, prev) {
+  const N = AXES.length, cx = 170, cy = 160, R = 112;
+  const pt = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / N; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
+  const poly = (vals) => vals.map((v, i) => pt(i, R * (v ?? 0) / 100).map(n => n.toFixed(1)).join(',')).join(' ');
+  const rings = [25, 50, 75, 100].map(r => `<polygon points="${AXES.map((_, i) => pt(i, R * r / 100).join(',')).join(' ')}" fill="${r === 100 ? 'url(#rbg)' : 'none'}" stroke="rgba(127,127,160,.22)" stroke-width="1"/>`).join('');
+  const spokes = AXES.map((_, i) => { const [x, y] = pt(i, R); return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="rgba(127,127,160,.22)"/>`; }).join('');
+  const labels = AXES.map((a, i) => { const [x, y] = pt(i, R + 30); const v = cur[i]; return `<text x="${x}" y="${y - 6}" text-anchor="middle" class="rl">${a.label}</text><text x="${x}" y="${y + 12}" text-anchor="middle" class="rv">${v ?? '-'}</text>`; }).join('');
+  const dots = cur.map((v, i) => { const [x, y] = pt(i, R * (v ?? 0) / 100); return `<circle cx="${x}" cy="${y}" r="4.5" fill="#fff" stroke="#5856d6" stroke-width="2.5"/>`; }).join('');
+  return `<svg viewBox="0 0 340 330" class="radar" role="img" aria-label="음성·마음 레이더 차트">
+    <defs><radialGradient id="rbg"><stop offset="0" stop-color="#5856d6" stop-opacity=".02"/><stop offset="1" stop-color="#5856d6" stop-opacity=".07"/></radialGradient>
+    <linearGradient id="rfill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8a9ff" stop-opacity=".75"/><stop offset="1" stop-color="#5856d6" stop-opacity=".55"/></linearGradient></defs>
+    ${rings}${spokes}
+    ${prev ? `<polygon points="${poly(prev)}" fill="none" stroke="#8e8e93" stroke-width="2" stroke-dasharray="5 4"/>` : ''}
+    <polygon class="rpoly" points="${poly(cur)}" fill="url(#rfill)" stroke="#5856d6" stroke-width="2.5" stroke-linejoin="round"/>
+    ${dots}${labels}</svg>`;
+}
+
 function resultView(id) {
   const s = sessions.get(id);
   if (!s) { location.hash = '#/'; return; }
@@ -184,17 +217,25 @@ function resultView(id) {
   const fmt = (val, d, mul) => val == null ? '-' : round(val * (mul || 1), d);
   const delta = (k, d, mul) => { if (!prev?.voice || v[k] == null || prev.voice[k] == null) return ''; const x = round((v[k] - prev.voice[k]) * (mul || 1), d); return `<span class="muted" style="font-size:12px"> (${x > 0 ? '+' : ''}${x})</span>`; };
   const series = sessions.byCode(s.subject.code);
+  const cur = scoresOf(s), prevScores = prev ? scoresOf(prev) : null;
+  const valid = cur.filter(x => x != null), avg = valid.length ? Math.round(valid.reduce((a, b) => a + b, 0) / valid.length) : '-';
+  const low = AXES.filter((a, k) => k < 5 && cur[k] != null && cur[k] < 40).map(a => a.label);
   view.innerHTML = `<div class="wrap"><div class="eyebrow">${esc(s.subject.code)} · ${fmtDate(s.time, true)}</div><h1>측정 결과</h1>
     ${s.phq?.item9 > 0 ? `<div class="riskbox"><b>안전 확인이 먼저입니다.</b> 자해나 죽음에 대한 생각에 응답했습니다. 참여자를 혼자 두지 말고 지도교수에게 바로 알리세요. 자살예방상담전화 <a href="tel:109">109</a>(24시간), 정신건강위기상담 <a href="tel:15770199">1577-0199</a>를 안내하고, 위급하면 <a href="tel:119">119</a>에 연락합니다.</div>` : ''}
-    <div class="card"><div class="row" style="justify-content:space-between"><h3>마음 상태 설문</h3><span class="badge ${lvCls(s.level)}">${lvLabel(s.level)}</span></div>
-      <div style="font-size:34px;font-weight:700;letter-spacing:-.03em;margin:6px 0">${s.phq?.total ?? '-'}<small style="font-size:16px;color:var(--label2)"> / 27점</small></div>
-      <div class="muted">${esc(s.phq?.sev || '')}${s.phq?.total >= 10 ? ' · 정신건강복지센터나 의료기관 상담을 권합니다.' : s.phq?.total >= 5 ? ' · 2~4주 뒤 다시 확인하고 생활 관리를 안내합니다.' : ''}</div></div>
-    <div class="card"><h3>음성 지표 ${prev ? '<span class="muted" style="font-size:13px">(괄호: 지난 측정 대비 변화)</span>' : ''}</h3>
-      ${s.model ? `<div class="infobox">음성 모델 위험 확률 ${Math.round(s.model.p * 100)}% (${esc(s.model.name)})</div>` : '<p class="muted" style="font-size:13px">아직 검증된 판정 모델이 없어 값과 변화만 보여 줍니다. 우울과 관련해 보고된 방향을 함께 적었습니다.</p>'}
+    <div class="card radar-card">
+      <div class="row" style="justify-content:space-between;align-items:flex-start"><div><div class="muted" style="font-size:13px">음성·마음 프로필 (임시 기준)</div><div class="big">${avg}<small>/100</small></div></div><span class="badge ${lvCls(s.level)}">${lvLabel(s.level)}</span></div>
+      ${radarSvg(cur, prevScores)}
+      <div class="legend"><span><i style="background:#5856d6"></i>이번 측정</span>${prevScores ? '<span><i style="background:#8e8e93"></i>지난 측정</span>' : ''}<span class="muted">바깥쪽일수록 건강한 방향</span></div>
+    </div>
+    <div class="grid g2">${AXES.map((ax, k) => { const v = cur[k], [bl, bc] = band(v), d = prevScores && v != null && prevScores[k] != null ? v - prevScores[k] : null; return `<div class="kpi axis"><div class="k">${ax.icon} ${ax.label}</div><div class="v">${v ?? '-'}${d ? `<small class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'}${Math.abs(d)}</small>` : ''}</div><div class="mbar"><i style="width:${v ?? 0}%"></i></div><div class="sub"><span class="badge ${bc}">${bl}</span> ${esc(ax.val(s.voice || {}, s))}</div><div class="muted tip">${ax.tip}</div></div>`; }).join('')}</div>
+    <div class="card"><h3>해석</h3><p style="line-height:1.7">${esc(s.phq?.sev || '')} 범위입니다. ${s.phq?.total >= 10 ? '정신건강복지센터나 의료기관 상담을 권합니다.' : s.phq?.total >= 5 ? '2~4주 뒤 다시 측정해 변화를 확인하고, 수면·활동·사회적 교류를 함께 살핍니다.' : '현재 마음 설문은 양호합니다. 정기적으로 측정해 변화를 봅니다.'}${low.length ? ` 음성에서는 <b>${low.join(', ')}</b> 영역이 상대적으로 낮게 나왔습니다. 목소리는 컨디션·녹음 환경의 영향을 받으므로 다음 측정과 비교해 보세요.` : ' 음성 지표는 전반적으로 고르게 나왔습니다.'}</p>
+      ${s.model ? `<div class="infobox">음성 모델 위험 확률 ${Math.round(s.model.p * 100)}% (${esc(s.model.name)})</div>` : '<p class="muted" style="font-size:13px">점수는 문헌의 변화 방향과 대략 범위로 환산한 임시 기준(검증 전)이며, 판정 모델은 아직 탑재되지 않았습니다.</p>'}
+    </div>
+    <details class="card"><summary><b>세부 음성 지표</b> <span class="muted" style="font-size:13px">${prev ? '(괄호: 지난 측정 대비)' : ''}</span></summary>
       ${s.voice ? `<table class="ft">${FEATURES.map(([k, label, unit, dir, d, mul]) => `<tr><td>${label}<div class="muted" style="font-size:12px">${dir}</div></td><td>${fmt(v[k], d, mul)} ${unit}${delta(k, d, mul)}</td></tr>`).join('')}</table>` : '<p class="muted">유효한 음성이 부족해 지표를 계산하지 못했습니다.</p>'}
       ${s.contrast ? `<p class="muted" style="font-size:13px;margin-top:8px">즐거운 기억과 힘든 기억의 차이: 음높이 변화 ${s.contrast.f0SdSt > 0 ? '+' : ''}${s.contrast.f0SdSt}반음, 조음 속도 ${s.contrast.articRate > 0 ? '+' : ''}${s.contrast.articRate}음절/초</p>` : ''}
-    </div>
-    ${series.length > 1 ? `<div class="card"><h3>변화 추이</h3><canvas id="tr" style="width:100%;height:120px"></canvas><p class="muted" style="font-size:13px">파랑: PHQ-9 점수, 보라: 말 속도</p></div>` : ''}
+    </details>
+    ${series.length > 1 ? `<div class="card"><h3>변화 추이</h3><canvas id="tr" style="width:100%;height:120px"></canvas><p class="muted" style="font-size:13px">보라: 음성·마음 프로필 점수, 회색 점선: 마음 설문 점수 (0~100, 높을수록 건강한 방향)</p></div>` : ''}
     <div class="card"><h3>과제별 품질</h3><table class="ft">${TASKS.map(t => { const f = s.tasks[t.k]; return `<tr><td>${t.title}</td><td>${!f ? '-' : f.skipped ? '건너뜀' : `${f.valid ? '' : '⚠ '}말한 시간 ${round(f.speechSec, 0)}초 · 잡음 대비 ${round(f.snrDb, 0)}dB`}</td></tr>`; }).join('')}</table></div>
     <div class="row"><a class="btn ghost" href="#/">처음으로</a><a class="btn primary" href="#/new">새 측정</a></div>
     <p class="muted" style="font-size:13px;margin-top:14px">선별·건강관리 참고용이며 진단이 아닙니다. 음성 지표는 성별, 나이, 사투리, 녹음 환경, 치아·발성 상태의 영향을 받으므로 같은 사람의 변화 위주로 해석합니다.</p></div>`;
@@ -202,16 +243,16 @@ function resultView(id) {
 }
 
 function drawTrend(c, series) {
-  const W = c.clientWidth * devicePixelRatio, H = c.clientHeight * devicePixelRatio; c.width = W; c.height = H;
-  const g = c.getContext('2d'), pad = 14 * devicePixelRatio;
-  const line = (vals, max, color) => {
-    g.strokeStyle = color; g.lineWidth = 2.5 * devicePixelRatio; g.beginPath();
-    vals.forEach((v, i) => { if (v == null) return; const x = pad + i * (W - 2 * pad) / Math.max(1, vals.length - 1), y = H - pad - (v / max) * (H - 2 * pad); i ? g.lineTo(x, y) : g.moveTo(x, y); g.fillStyle = color; g.fillRect(x - 3, y - 3, 6, 6); });
-    g.stroke();
-  };
-  line(series.map(s => s.phq?.total ?? null), 27, '#0071e3');
-  const sr = series.map(s => s.voice?.speechRate ?? null);
-  line(sr, Math.max(6, ...sr.filter(Boolean)), '#5856d6');
+  const dpr = devicePixelRatio, W = c.clientWidth * dpr, H = c.clientHeight * dpr; c.width = W; c.height = H;
+  const g = c.getContext('2d'), pad = 18 * dpr;
+  const prof = series.map(x => { const v = scoresOf(x).filter(y => y != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; });
+  const mood = series.map(x => x.phq ? Math.max(0, 100 - x.phq.total * 5) : null);
+  const X = i => pad + i * (W - 2 * pad) / Math.max(1, series.length - 1), Y = v => H - pad - v / 100 * (H - 2 * pad);
+  g.strokeStyle = 'rgba(127,127,160,.2)'; g.lineWidth = dpr; [0, 50, 100].forEach(v => { g.beginPath(); g.moveTo(pad, Y(v)); g.lineTo(W - pad, Y(v)); g.stroke(); });
+  const line = (vals, color, dash) => { g.setLineDash(dash ? [6 * dpr, 5 * dpr] : []); g.strokeStyle = color; g.lineWidth = 2.5 * dpr; g.beginPath(); vals.forEach((v, i) => { if (v == null) return; i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)); }); g.stroke(); g.setLineDash([]); vals.forEach((v, i) => { if (v == null) return; g.fillStyle = '#fff'; g.beginPath(); g.arc(X(i), Y(v), 4 * dpr, 0, 7); g.fill(); g.strokeStyle = color; g.stroke(); }); };
+  line(mood, '#8e8e93', true); line(prof, '#5856d6');
+  g.fillStyle = '#5856d6'; g.font = `700 ${12 * dpr}px system-ui`; g.textAlign = 'center';
+  prof.forEach((v, i) => v != null && g.fillText(Math.round(v), X(i), Y(v) - 10 * dpr));
 }
 
 function settingsView() {
