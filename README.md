@@ -1,4 +1,4 @@
-# GHU 바이탈 온보이스 (OnVoice)
+# 온보이스 (OnVoice)
 
 ![온보이스](icons/hero.jpg)
 

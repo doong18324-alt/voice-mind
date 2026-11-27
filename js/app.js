@@ -42,7 +42,7 @@ function home() {
   const all = sessions.all().sort((a, b) => b.time - a.time), st = settings.get();
   view.innerHTML = `<div class="wrap">
     <section class="hero">
-      <img class="wordmark" src="icons/logo-wordmark.png" alt="GHU 바이탈 OnVoice 온보이스">
+      <img class="wordmark" src="icons/logo-wordmark.png" alt="OnVoice 온보이스">
       <h1>목소리로<br><span class="grad">마음을 살핍니다.</span></h1>
       <p class="lead">숫자 세기, 글 읽기, 그림 설명, 짧은 이야기를 녹음하면 휴대폰이 말의 속도·쉼·높낮이를 계산하고, PHQ-9와 함께 마음건강 상태를 살핍니다.</p>
     </section>
@@ -275,7 +275,7 @@ function settingsView() {
       <div class="row" style="margin-top:10px"><button class="btn ghost" id="save">저장</button><button class="btn line" id="send">지금 보내기</button></div><button class="btn ghost block" id="resend" style="margin-top:8px">이 기기 기록 전체 다시 보내기</button></div>
     <div class="card"><h3>데이터</h3><p class="muted">측정별 음성 지표와 PHQ-9를 CSV로 내려받습니다(원음 없음).</p><button class="btn line block" id="csv" style="margin-top:8px">CSV 내려받기</button>
       <button class="btn danger block" id="wipe" style="margin-top:8px">이 기기 기록 모두 삭제</button></div>
-    <p class="muted" style="font-size:13px">GHU 바이탈 온보이스 시제품 v0.1 · 광주보건대학교${MODEL ? ` · 모델 ${esc(MODEL.name)} ${esc(MODEL.version)}` : ' · 판정 모델 미탑재'}</p></div>`;
+    <p class="muted" style="font-size:13px">온보이스 시제품 v0.1 · 광주보건대학교${MODEL ? ` · 모델 ${esc(MODEL.name)} ${esc(MODEL.version)}` : ' · 판정 모델 미탑재'}</p></div>`;
   $('#save').onclick = () => { settings.set({ assessor: $('#as').value.trim(), site: $('#si').value.trim(), sync: $('#sy').checked }); toast('저장했습니다'); };
   $('#send').onclick = async () => { try { const r = await flush(); toast(`${r.sent}건 전송했습니다`); } catch (e) { toast('전송 실패: ' + e.message); } settingsView(); };
   $('#resend').onclick = async () => { sessions.all().forEach(x => { if (!x.scores) { x.scores = scoresOf(x); const v = x.scores.filter(y => y != null); x.profile = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; sessions.save(x); } enqueue(x); }); try { const r = await flush(); toast(`${r.sent}건 전송했습니다`); } catch (e) { toast('전송 실패: ' + e.message); } settingsView(); };
