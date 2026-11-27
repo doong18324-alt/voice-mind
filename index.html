@@ -32,20 +32,35 @@
 .ft{width:100%;border-collapse:collapse;font-size:15px}
 .ft td{padding:7px 4px;border-bottom:1px solid rgba(127,127,127,.18);vertical-align:top}
 .ft td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.radar{width:100%;max-width:420px;display:block;margin:4px auto 0}
-.radar .rl{font-size:12.5px;font-weight:600;fill:var(--label2)}
-.radar .rv{font-size:15px;font-weight:700;fill:#5856d6}
-.rpoly{transform-origin:170px 160px;animation:grow .9s cubic-bezier(.2,.8,.2,1)}
-@keyframes grow{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
-.radar-card{background:linear-gradient(160deg,rgba(184,169,255,.16),rgba(88,86,214,.05)),var(--card,#fff)}
-.big{font-size:40px;font-weight:800;letter-spacing:-.04em;line-height:1.1}
-.big small{font-size:16px;color:var(--label2);font-weight:600}
-.legend{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-size:12.5px;margin-top:4px}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
-.axis .v small{font-size:13px;margin-left:6px}.axis .up{color:#34c759}.axis .down{color:#ff9500}
-.mbar{height:6px;border-radius:4px;background:var(--fill2);overflow:hidden;margin:6px 0 8px}
-.mbar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#b8a9ff,#5856d6)}
-.axis .sub{font-size:13px}.axis .tip{font-size:12px;margin-top:4px}
+.info{background:radial-gradient(120% 80% at 20% 0%,#1b2a5e 0%,#0b1430 55%,#070d22 100%);color:#fff;border-radius:22px;padding:18px 16px 16px;margin:0 0 14px;box-shadow:0 18px 40px rgba(11,20,48,.35)}
+.info-h{display:flex;justify-content:space-between;font-size:15px;font-weight:600;letter-spacing:.02em;border-bottom:1px solid rgba(255,255,255,.35);padding-bottom:8px}
+.info-tag{font-weight:700;letter-spacing:.06em;font-size:13px;opacity:.9}
+.info-score{display:flex;justify-content:space-between;align-items:flex-start;margin-top:12px}
+.info-big{font-size:46px;font-weight:800;letter-spacing:-.04em;line-height:1;background:linear-gradient(90deg,#ff8fc7,#b8a9ff 50%,#7d9bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.info-big small{font-size:16px;-webkit-text-fill-color:rgba(255,255,255,.6)}
+.info-sub{font-size:12.5px;color:rgba(255,255,255,.6);margin-top:6px}
+.radar{width:100%;max-width:440px;display:block;margin:6px auto 0}
+.radar .rn{font-size:10.5px;font-weight:700;fill:#fff}
+.radar .rlab{font-size:12.5px;font-weight:600;fill:rgba(255,255,255,.85)}
+.rpoly{transform-origin:180px 176px;animation:grow 1s cubic-bezier(.2,.8,.2,1)}
+@keyframes grow{from{transform:scale(.15) rotate(-20deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
+.info-legend{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-size:12.5px;color:rgba(255,255,255,.8);margin:4px 0 12px}
+.info-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+.info-list{display:grid;gap:10px}
+@media(min-width:720px){.info-list{grid-template-columns:1fr 1fr}}
+.irow{display:flex;gap:12px;align-items:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:10px 12px}
+.iic{flex:none;width:50px;height:50px;border-radius:14px 6px 6px 14px;display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.itx{flex:1;min-width:0}
+.ihd{font-size:15px;font-weight:700;display:flex;align-items:baseline;gap:6px}
+.ihd b{opacity:.65;font-weight:800}
+.iv{margin-left:auto;font-size:20px;font-weight:800}
+.iv small{font-size:12px;margin-left:4px}.iv .up{color:#4cd964}.iv .down{color:#ffb340}
+.ibar{height:5px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;margin:6px 0}
+.ibar i{display:block;height:100%;border-radius:4px}
+.ids{font-size:12px;color:rgba(255,255,255,.7);line-height:1.5}
+.ids .badge{font-size:11px;padding:1px 7px}
+.info .badge{background:rgba(255,255,255,.12);color:#fff}.info .badge.lv-ok{color:#7ef0a0}.info .badge.lv-note{color:#ffd60a}.info .badge.lv-warn{color:#ffb340}.info .badge.lv-risk{color:#ff6b6b}
+.info-foot{margin-top:12px;border-top:1px solid rgba(255,255,255,.3);padding-top:8px;font-size:11.5px;color:rgba(255,255,255,.6)}
 details.card summary{cursor:pointer;list-style:none}details.card summary::-webkit-details-marker{display:none}
 details.card[open] summary{margin-bottom:8px}
 </style>
