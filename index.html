@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="보이스마인드">
+<meta name="description" content="광주보건대학교 음성 기반 마음건강 선별 웹앱">
+<title>GHU 보이스마인드</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="icons/icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+<style>
+:root{--blue:#5856d6}
+
+.brand b{background:linear-gradient(90deg,#8e7dff,#5856d6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.grad{background:linear-gradient(90deg,#8e7dff,#5856d6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.meter{height:10px;border-radius:6px;background:var(--fill2);overflow:hidden;margin:10px 0}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#30d158,#34c759);transition:width .08s}
+.recbtn{width:96px;height:96px;border-radius:50%;border:0;background:#ff3b30;color:#fff;font-size:17px;font-weight:700;margin:8px auto;display:block;box-shadow:0 8px 24px rgba(255,59,48,.3);cursor:pointer}
+.recbtn.on{animation:pulse 1.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,59,48,.45)}70%{box-shadow:0 0 0 18px rgba(255,59,48,0)}100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}}
+.prompt{font-size:19px;line-height:1.65;letter-spacing:-.01em}
+.steps{display:flex;gap:6px;margin:6px 0 14px}
+.steps i{flex:1;height:4px;border-radius:2px;background:var(--fill2)}
+.steps i.done{background:var(--blue)}
+.scene{width:100%;border-radius:14px;display:block;margin-top:10px}
+.ft{width:100%;border-collapse:collapse;font-size:15px}
+.ft td{padding:7px 4px;border-bottom:1px solid rgba(127,127,127,.18);vertical-align:top}
+.ft td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/"><img src="icons/icon-192.png" alt="">보이스<b>마인드</b></a>
+  <span class="sp"></span>
+  <a class="icon-btn" id="gear" href="#/settings" aria-label="설정"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
+</header>
+<main id="view"></main>
+<noscript><div class="wrap"><p>자바스크립트를 켜야 사용할 수 있습니다.</p></div></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
