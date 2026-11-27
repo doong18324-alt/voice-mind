@@ -225,7 +225,7 @@ function settingsView() {
       <div class="row" style="margin-top:10px"><button class="btn ghost" id="save">저장</button><button class="btn line" id="send">지금 보내기</button></div></div>
     <div class="card"><h3>데이터</h3><p class="muted">측정별 음성 지표와 PHQ-9를 CSV로 내려받습니다(원음 없음).</p><button class="btn line block" id="csv" style="margin-top:8px">CSV 내려받기</button>
       <button class="btn danger block" id="wipe" style="margin-top:8px">이 기기 기록 모두 삭제</button></div>
-    <p class="muted" style="font-size:13px">GHU 보이스마인드 시제품 v0.1 · 광주보건대학교${MODEL ? ` · 모델 ${esc(MODEL.name)} ${esc(MODEL.version)}` : ' · 판정 모델 미탑재'}</p></div>`;
+    <p class="muted" style="font-size:13px">GHU 바이탈 온보이스 시제품 v0.1 · 광주보건대학교${MODEL ? ` · 모델 ${esc(MODEL.name)} ${esc(MODEL.version)}` : ' · 판정 모델 미탑재'}</p></div>`;
   $('#save').onclick = () => { settings.set({ assessor: $('#as').value.trim(), site: $('#si').value.trim(), sync: $('#sy').checked }); toast('저장했습니다'); };
   $('#send').onclick = async () => { try { const r = await flush(); toast(`${r.sent}건 전송했습니다`); } catch (e) { toast('전송 실패: ' + e.message); } settingsView(); };
   $('#csv').onclick = () => {
@@ -233,7 +233,7 @@ function settingsView() {
     const head = ['id', 'time', 'code', 'birthYear', 'sex', 'phq9', 'item9', 'level', ...keys, 'contrast_f0SdSt', 'contrast_articRate'];
     const rows = sessions.all().map(s => [s.id, new Date(s.time).toISOString(), s.subject.code, s.subject.birthYear || '', s.subject.sex || '', s.phq?.total ?? '', s.phq?.item9 ?? '', s.level, ...keys.map(k => s.voice?.[k] ?? ''), s.contrast?.f0SdSt ?? '', s.contrast?.articRate ?? '']);
     const csv = '﻿' + [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `voicemind-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `onvoice-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
   };
   $('#wipe').onclick = () => { if (confirm('이 기기의 측정 기록을 모두 지울까요? 되돌릴 수 없습니다.')) { localStorage.removeItem('vm.sessions'); localStorage.removeItem('vm.outbox'); toast('삭제했습니다'); home(); } };
 }
