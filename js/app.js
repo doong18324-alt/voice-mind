@@ -42,7 +42,7 @@ function home() {
   const all = sessions.all().sort((a, b) => b.time - a.time), st = settings.get();
   view.innerHTML = `<div class="wrap">
     <section class="hero">
-      <div class="eyebrow">GHU 바이탈 온케어 패밀리</div>
+      <img class="wordmark" src="icons/logo-wordmark.png" alt="GHU 바이탈 OnVoice 온보이스">
       <h1>목소리로<br><span class="grad">마음을 살핍니다.</span></h1>
       <p class="lead">숫자 세기, 글 읽기, 그림 설명, 짧은 이야기를 녹음하면 휴대폰이 말의 속도·쉼·높낮이를 계산하고, PHQ-9와 함께 마음건강 상태를 살핍니다.</p>
     </section>

@@ -1,5 +1,7 @@
 # GHU 바이탈 온보이스 (OnVoice)
 
+![온보이스](icons/hero.jpg)
+
 목소리로 살피는 마음건강 선별 웹앱. 광주보건대학교 GHU 바이탈 온케어 패밀리.
 
 - 주소: https://doong18324-alt.github.io/voice-mind/
