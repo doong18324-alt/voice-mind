@@ -171,6 +171,7 @@ function finish(ans) {
     prevId: prev?.id || null, level, flags,
     summary: `PHQ-9 ${total}점(${sev})${voice ? `, 말 속도 ${round(voice.speechRate, 1)}음절/초, 평균 쉼 ${round(voice.pauseMean, 2)}초` : ''}`
   };
+  s.scores = scoresOf(s); const sv = s.scores.filter(x => x != null); s.profile = sv.length ? Math.round(sv.reduce((a, b) => a + b, 0) / sv.length) : null;
   sessions.save(s); enqueue(s); S = null;
   flush().catch(() => {});
   location.hash = '#/result/' + s.id;
@@ -271,12 +272,13 @@ function settingsView() {
       <label class="field"><span>측정 장소·거점</span><input class="input" id="si" value="${esc(st.site)}" placeholder="예: 스마트케어빌리지"></label>
       <label class="row" style="margin:8px 0"><input type="checkbox" id="sy" ${st.sync ? 'checked' : ''}> <span>학교 구글 시트로 자동 전송</span></label>
       <div class="muted" style="font-size:13px">전송 대기 ${pending()}건 · 마지막 전송 ${lastSync() ? fmtDate(lastSync(), true) : '-'}</div>
-      <div class="row" style="margin-top:10px"><button class="btn ghost" id="save">저장</button><button class="btn line" id="send">지금 보내기</button></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn ghost" id="save">저장</button><button class="btn line" id="send">지금 보내기</button></div><button class="btn ghost block" id="resend" style="margin-top:8px">이 기기 기록 전체 다시 보내기</button></div>
     <div class="card"><h3>데이터</h3><p class="muted">측정별 음성 지표와 PHQ-9를 CSV로 내려받습니다(원음 없음).</p><button class="btn line block" id="csv" style="margin-top:8px">CSV 내려받기</button>
       <button class="btn danger block" id="wipe" style="margin-top:8px">이 기기 기록 모두 삭제</button></div>
     <p class="muted" style="font-size:13px">GHU 바이탈 온보이스 시제품 v0.1 · 광주보건대학교${MODEL ? ` · 모델 ${esc(MODEL.name)} ${esc(MODEL.version)}` : ' · 판정 모델 미탑재'}</p></div>`;
   $('#save').onclick = () => { settings.set({ assessor: $('#as').value.trim(), site: $('#si').value.trim(), sync: $('#sy').checked }); toast('저장했습니다'); };
   $('#send').onclick = async () => { try { const r = await flush(); toast(`${r.sent}건 전송했습니다`); } catch (e) { toast('전송 실패: ' + e.message); } settingsView(); };
+  $('#resend').onclick = async () => { sessions.all().forEach(x => { if (!x.scores) { x.scores = scoresOf(x); const v = x.scores.filter(y => y != null); x.profile = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; sessions.save(x); } enqueue(x); }); try { const r = await flush(); toast(`${r.sent}건 전송했습니다`); } catch (e) { toast('전송 실패: ' + e.message); } settingsView(); };
   $('#csv').onclick = () => {
     const keys = FEATURES.map(f => f[0]);
     const head = ['id', 'time', 'code', 'birthYear', 'sex', 'phq9', 'item9', 'level', ...keys, 'contrast_f0SdSt', 'contrast_articRate'];
@@ -303,5 +305,8 @@ function route() {
 window.addEventListener('hashchange', route);
 window.addEventListener('scroll', () => document.querySelector('.top').classList.toggle('scrolled', scrollY > 4), { passive: true });
 route();
-setTimeout(() => { if (pending()) flush().catch(() => {}); }, 1500);
+setTimeout(() => {
+  if (!localStorage.getItem('vm.voiceTab')) { localStorage.setItem('vm.voiceTab', '1'); sessions.all().forEach(x => { if (!x.scores) { x.scores = scoresOf(x); const v = x.scores.filter(y => y != null); x.profile = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; sessions.save(x); } enqueue(x); }); }
+  if (pending()) flush().catch(() => {});
+}, 1500);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

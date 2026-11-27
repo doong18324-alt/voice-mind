@@ -28,7 +28,14 @@ function rows(s) {
     metrics: { voice: s.voice, contrast: s.contrast, tasks: s.tasks, model: s.model || null, phqTotal: s.phq?.total ?? null },
     flags: s.flags, answers: s.phq?.answers || {}, memo: '', photoIds: []
   };
-  return [{ kind: 'subject', op: 'upsert', data: subject }, { kind: 'result', op: 'upsert', data: result }];
+  const v = s.voice || {}, sc = s.scores || [], r3 = x => x == null ? '' : Math.round(x * 1000) / 1000;
+  const voice = {
+    id: s.id, time: s.time, code: s.subject.code, name: s.subject.name || '', birthYear: s.subject.birthYear || '', sex: s.subject.sex || '', site: st.site, assessor: st.assessor,
+    level: s.level, phq9: s.phq?.total ?? '', item9: s.phq?.item9 ?? '', profile: s.profile ?? '',
+    sc_speed: sc[0] ?? '', sc_flow: sc[1] ?? '', sc_melody: sc[2] ?? '', sc_energy: sc[3] ?? '', sc_clarity: sc[4] ?? '', sc_mood: sc[5] ?? '',
+    articRate: r3(v.articRate), speechRate: r3(v.speechRate), pauseMean: r3(v.pauseMean), pausePerMin: r3(v.pausePerMin), pauseRatio: r3(v.pauseRatio), f0Mean: r3(v.f0Mean), f0SdSt: r3(v.f0SdSt), intSd: r3(v.intSd), hnr: r3(v.hnr), jitterApprox: r3(v.jitterApprox), shimmerApprox: r3(v.shimmerApprox), speechSec: r3(v.speechSec), summary: s.summary
+  };
+  return [{ kind: 'subject', op: 'upsert', data: subject }, { kind: 'result', op: 'upsert', data: result }, { kind: 'voice', op: 'upsert', data: voice }];
 }
 
 export function enqueue(s) { if (!settings.get().sync) return; outbox.set(outbox.get().filter(x => x.id !== s.id).concat([{ id: s.id }])); }
