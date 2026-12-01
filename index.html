@@ -63,6 +63,21 @@
 .info-foot{margin-top:12px;border-top:1px solid rgba(255,255,255,.3);padding-top:8px;font-size:11.5px;color:rgba(255,255,255,.6)}
 details.card summary{cursor:pointer;list-style:none}details.card summary::-webkit-details-marker{display:none}
 details.card[open] summary{margin-bottom:8px}
+.fieldtag{display:inline-block;margin-top:12px;padding:6px 12px;border-radius:999px;background:linear-gradient(90deg,#5856d6,#9b7bff);color:#fff;font-size:13px;font-weight:600}
+.stage{position:relative;margin:14px 0;border-radius:24px;overflow:hidden;background:radial-gradient(120% 90% at 50% 0%,#2b2a6e 0%,#141433 60%,#0b0b1e 100%);height:340px}
+.stage.mini{height:200px}
+.stage .av{position:absolute;inset:0}
+.stage .chip{position:absolute;top:12px;left:12px;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:13px;font-weight:600;border:0;backdrop-filter:blur(6px)}
+.stage .chip.speak{background:#5856d6}.stage .chip.listen{background:#0a84ff;animation:pl 1.2s infinite}.stage .chip.think{background:#8e8e93}.stage .chip.warn{background:#ff3b30}
+.stage .btnchip{left:auto;right:12px;cursor:pointer}
+@keyframes pl{50%{opacity:.6}}
+.stage .cap{position:absolute;left:12px;right:12px;bottom:12px;padding:10px 14px;border-radius:14px;background:rgba(0,0,0,.45);color:#fff;font-size:17px;line-height:1.5;backdrop-filter:blur(6px)}
+.sttbar{font-size:13px;color:var(--label2,#666);margin:-4px 0 10px}.sttbar .ok{color:#34c759}.sttbar .bad{color:#ff3b30}.sttbar .wait{color:#ff9f0a}
+.pbar{height:5px;border-radius:3px;background:rgba(127,127,160,.2);margin-top:5px;overflow:hidden}.pbar i{display:block;height:100%;background:linear-gradient(90deg,#5856d6,#64d2ff);transition:width .3s}
+.qcard .qno{font-size:13px;font-weight:700;color:#5856d6;margin-bottom:4px}.qcard .ql{font-size:19px;line-height:1.5;margin-bottom:10px}
+.qcard .opt small{margin-left:6px;opacity:.5;font-size:12px}
+.qcard .opt.sugg{box-shadow:0 0 0 3px rgba(88,86,214,.35)}
+.heard{margin-top:10px;font-size:14px;min-height:20px}.heard q{font-style:normal;background:rgba(127,127,160,.12);padding:2px 6px;border-radius:6px}
 </style>
 </head>
 <body>

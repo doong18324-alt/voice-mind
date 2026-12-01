@@ -3,6 +3,8 @@ import { analyzeSpeech, resampleTo16k, combine } from './vdsp.js';
 import { TASKS, SCENE, PHQ, PHQ_OPT, FEATURES } from './content.js';
 import { settings, sessions, enqueue, flush, pending, lastSync } from './store.js';
 import { predict, MODEL } from './model.js';
+import { fieldOn, fieldCapable, fieldOpts, speak, openEar, listen, watchBarge, measureLeak, loadSTT, sttState, onStt, transcribe, scorePhq, scoreFunc, ttsName } from './field.js';
+import { createAvatar } from './avatar.js';
 
 const view = $('#view');
 let S = null;            // 진행 중 세션
@@ -45,6 +47,7 @@ function home() {
       <img class="wordmark" src="icons/logo-wordmark.png" alt="OnVoice 온보이스">
       <h1>목소리로<br><span class="grad">마음을 살핍니다.</span></h1>
       <p class="lead">숫자 세기, 글 읽기, 그림 설명, 짧은 이야기를 녹음하면 휴대폰이 말의 속도·쉼·높낮이를 계산하고, PHQ-9와 함께 마음건강 상태를 살핍니다.</p>
+      ${fieldOn() ? '<div class="fieldtag">노트북 현장 모드 · 안내 캐릭터와 대화형 문진</div>' : ''}
     </section>
     <a class="btn primary block" href="#/new">새 측정 시작</a>
     <div class="grid g3" style="margin-top:14px"><div class="kpi"><div class="k">측정</div><div class="v">${all.length}<small>회</small></div></div><div class="kpi"><div class="k">참여자</div><div class="v">${new Set(all.map(s => s.subject.code)).size}<small>명</small></div></div><div class="kpi"><div class="k">전송 대기</div><div class="v">${pending()}<small>건</small></div></div></div>
@@ -79,7 +82,8 @@ function newSession() {
     if (errs.length) { $('#err').innerHTML = `<div class="riskbox">확인해 주세요: ${errs.join(', ')}</div>`; return; }
     settings.set({ assessor: $('#as').value.trim() });
     try { await openMic(); } catch (e) { $('#err').innerHTML = '<div class="riskbox">마이크 권한이 필요합니다. 브라우저 설정에서 마이크를 허용해 주세요.</div>'; return; }
-    S = { id: uid(), time: Date.now(), subject: { code, name: $('#name').value.trim(), birthYear: by, sex: $('#sex').value }, tasks: {}, quality: {} };
+    S = { id: uid(), time: Date.now(), subject: { code, name: $('#name').value.trim(), birthYear: by, sex: $('#sex').value }, tasks: {}, quality: {}, mode: fieldOn() ? 'field' : 'mobile' };
+    if (S.mode === 'field') loadSTT().catch(() => {});
     location.hash = '#/task/0';
   };
 }
@@ -88,7 +92,9 @@ function taskView(i) {
   if (!S) { location.hash = '#/'; return; }
   const t = TASKS[i];
   if (!t) { location.hash = '#/phq'; return; }
+  const fld = S.mode === 'field';
   view.innerHTML = `<div class="wrap"><div class="eyebrow">녹음 ${i + 1} / ${TASKS.length}</div>${steps(i)}<h1>${esc(t.title)}</h1>
+    ${fld ? '<div class="stage mini"><div class="av" id="av"></div><button class="chip btnchip" id="again">다시 듣기</button></div>' : ''}
     <div class="card"><p class="prompt">${esc(t.prompt)}</p>${t.text ? `<div class="infobox prompt" style="font-size:19px">${esc(t.text)}</div>` : ''}${t.scene ? SCENE : ''}</div>
     <div class="card center">
       <button class="recbtn" id="rec">녹음</button>
@@ -99,7 +105,13 @@ function taskView(i) {
     </div>
     ${t.skippable ? '<button class="btn ghost block" id="skip">이 과제 건너뛰기</button>' : ''}
   </div>`;
-  let recording = false, t0 = 0, timer = null, raf = 0;
+  let recording = false, t0 = 0, timer = null, raf = 0, av = null, tts = null;
+  if (fld) {
+    av = createAvatar($('#av'));
+    const say = () => { tts?.stop(); tts = speak(t.prompt, { avatar: av }); };
+    setTimeout(() => { if (!recording) say(); }, 350);
+    $('#again').onclick = () => { if (!recording) say(); };
+  }
   const meter = () => { if (mic) $('#lv') && ($('#lv').style.width = Math.min(100, mic.level * 400) + '%'); raf = requestAnimationFrame(meter); };
   meter();
   const stop = async () => {
@@ -123,6 +135,7 @@ function taskView(i) {
   };
   $('#rec').onclick = async () => {
     if (recording) return stop();
+    tts?.stop();
     try { await openMic(); } catch (e) { toast('마이크 권한이 필요합니다'); return; }
     $('#qa').innerHTML = '';
     mic.chunks = []; recording = true; t0 = performance.now(); wake(true);
@@ -131,25 +144,155 @@ function taskView(i) {
     timer = setInterval(() => { const s = (performance.now() - t0) / 1000; $('#tm').innerHTML = Math.floor(s) + '<small>초</small>'; if (s >= t.max) stop(); }, 250);
   };
   if ($('#skip')) $('#skip').onclick = () => { S.tasks[t.k] = { skipped: true }; location.hash = '#/task/' + (i + 1); };
-  cleanup = () => { cancelAnimationFrame(raf); clearInterval(timer); if (mic) mic.chunks = null; wake(false); };
+  cleanup = () => { cancelAnimationFrame(raf); clearInterval(timer); if (mic) mic.chunks = null; wake(false); tts?.stop(); av?.dispose(); };
 }
 
 function phqView() {
   if (!S) { location.hash = '#/'; return; }
   closeMic();
+  if (S.mode === 'field' && !S.manual) return interviewView();
   const ans = {};
   view.innerHTML = `<div class="wrap"><div class="eyebrow">마지막 단계</div>${steps(TASKS.length + 1)}<h1>마음 상태 설문 (PHQ-9)</h1>
     <div class="infobox">지난 2주 동안 다음 문제들로 얼마나 자주 불편했는지 골라 주세요.</div>
     <div class="card">${PHQ.map((q, k) => `<div class="q"><div class="ql">${k + 1}. ${esc(q)}</div><div class="opts">${PHQ_OPT.map(([l, v]) => `<button class="opt" data-q="q${k + 1}" data-v="${v}">${l}</button>`).join('')}</div></div>`).join('')}
     <div class="q"><div class="ql">이 문제들 때문에 일, 집안일, 대인관계가 얼마나 어려웠습니까?</div><div class="opts">${[['전혀 어렵지 않음', 0], ['약간 어려움', 1], ['많이 어려움', 2], ['매우 어려움', 3]].map(([l, v]) => `<button class="opt" data-q="func" data-v="${v}">${l}</button>`).join('')}</div></div></div>
     <div id="err"></div><button class="btn primary block" id="done">결과 보기</button>
+    ${S.mode === 'field' ? '<button class="btn ghost block" id="talk" style="margin-top:8px">대화형 문진으로 돌아가기</button>' : ''}
     <p class="muted" style="font-size:13px;margin-top:8px">PHQ-9는 Pfizer가 무상 사용을 허용한 선별 도구입니다.</p></div>`;
   $$('.opt').forEach(b => b.onclick = () => { ans[b.dataset.q] = +b.dataset.v; $$(`.opt[data-q="${b.dataset.q}"]`).forEach(x => x.classList.toggle('on', x === b)); });
+  if ($('#talk')) $('#talk').onclick = () => { S.manual = false; phqView(); };
   $('#done').onclick = () => {
     const miss = PHQ.map((_, k) => 'q' + (k + 1)).filter(k => ans[k] == null);
     if (miss.length) { $('#err').innerHTML = `<div class="riskbox">응답하지 않은 문항: ${miss.map(m => m.slice(1)).join(', ')}번</div>`; return; }
     finish(ans);
   };
+}
+
+/* ---------- 노트북 현장 모드: 대화형 PHQ-9 ---------- */
+const FUNC_OPT = [['전혀 어렵지 않음', 0], ['약간 어려움', 1], ['많이 어려움', 2], ['매우 어려움', 3]];
+const ACK = ['네, 알겠습니다.', '네, 말씀 감사합니다.', '네.', '네, 알겠어요.'];
+function interviewView() {
+  const ITEMS = [
+    ...PHQ.map((q, k) => ({ key: 'q' + (k + 1), no: k + 1, text: q, say: `지난 2주 동안, ${q}. 이런 일이 얼마나 자주 있으셨어요?`, opts: PHQ_OPT, score: scorePhq, re: '전혀 없음, 며칠, 일주일 이상, 거의 매일 중에서 다시 한 번 말씀해 주시겠어요?' })),
+    { key: 'func', no: 10, text: '이 문제들 때문에 일, 집안일, 대인관계가 얼마나 어려웠습니까?', say: '마지막으로, 이런 문제들 때문에 일이나 집안일, 다른 사람과 지내는 게 얼마나 어려우셨어요? 전혀 어렵지 않음, 약간, 많이, 매우 중에서 말씀해 주세요.', opts: FUNC_OPT, score: scoreFunc, re: '전혀 어렵지 않음, 약간, 많이, 매우 중에서 다시 한 번 말씀해 주시겠어요?' }
+  ];
+  const O = fieldOpts(), ans = {};
+  let i = 0, ear = null, av = null, tts = null, ctl = {}, tok = 0, leak = 0, barge = O.barge, safetyOk = false, offStt = null;
+  view.innerHTML = `<div class="wrap"><div class="eyebrow">마지막 단계 · 대화형 문진</div>${steps(TASKS.length + 1)}
+    <div class="stage"><div class="av" id="av"></div><div class="chip" id="chip">준비</div><div class="cap" id="cap">대화 시작을 누르면 안내 캐릭터가 PHQ-9 문항을 하나씩 읽어 드립니다.</div></div>
+    <div class="sttbar" id="sttbar"></div>
+    <div id="qwrap"></div>
+    <div id="safety"></div>
+    <div class="row" id="ctrl"><button class="btn primary" id="start">대화 시작</button></div>
+    <button class="btn ghost block" id="manual" style="margin-top:8px">버튼 설문으로 바꾸기</button>
+    <p class="muted" style="font-size:13px;margin-top:10px">음성 인식은 이 노트북 안에서만 처리합니다. 들은 말과 응답 음성은 저장하지 않고, 확정한 점수만 남깁니다. 제안된 응답은 평가자가 확인한 뒤 확정합니다.</p></div>`;
+  av = createAvatar($('#av'));
+  const chip = (t, c = '') => { $('#chip').textContent = t; $('#chip').className = 'chip ' + c; };
+  const cap = t => { $('#cap').textContent = t; };
+  const sttBar = st => {
+    const el = $('#sttbar'); if (!el) return;
+    el.innerHTML = st.ready ? `<span class="ok">●</span> 음성 인식 준비됨 · ${esc(st.label)}`
+      : st.err ? `<span class="bad">●</span> 음성 인식을 쓸 수 없습니다. 평가자가 응답을 직접 선택합니다.`
+      : `<span class="wait">●</span> 음성 인식 모델 받는 중 ${st.pct || 0}% · ${esc(st.label || '')} <small>(처음 한 번만, 이후에는 저장된 모델 사용)</small><div class="pbar"><i style="width:${st.pct || 0}%"></i></div>`;
+  };
+  sttBar(sttState()); offStt = onStt(sttBar); loadSTT().catch(() => {});
+  const say = (text, mine) => new Promise(res => { cap(text); tts = speak(text, { avatar: av, onDone: why => res(why) }); if (mine) mine(tts); });
+
+  function render() {
+    const it = ITEMS[i];
+    $('#qwrap').innerHTML = `<div class="card qcard"><div class="qno">${it.no <= 9 ? `${it.no} / 9` : '생활 영향'}</div><div class="ql">${esc(it.text)}</div>
+      <div class="opts">${it.opts.map(([l, v]) => `<button class="opt ${ans[it.key] === v ? 'on' : ''}" data-v="${v}">${l}<small>${v}</small></button>`).join('')}</div>
+      <div class="heard" id="heard"></div>
+      <div class="row" style="margin-top:10px"><button class="btn ghost" id="reask">다시 묻기</button><button class="btn primary" id="ok" ${ans[it.key] == null ? 'disabled' : ''}>확정하고 다음 ▶</button></div>
+      <div class="muted" style="font-size:12px;margin-top:6px">키보드: 0~3 선택, Enter 확정</div></div>`;
+    $$('#qwrap .opt').forEach(b => b.onclick = () => pick(+b.dataset.v));
+    $('#reask').onclick = () => ask();
+    $('#ok').onclick = () => confirm1();
+  }
+  function pick(v, sugg) {
+    const it = ITEMS[i]; ans[it.key] = v;
+    $$('#qwrap .opt').forEach(b => { b.classList.toggle('on', +b.dataset.v === v); b.classList.toggle('sugg', !!sugg && +b.dataset.v === v); });
+    $('#ok').disabled = false;
+  }
+  async function ask(retry) {
+    const my = ++tok; const it = ITEMS[i];
+    ctl.cancel?.(); tts?.stop();
+    let barged = false, unWatch = null;
+    chip('말하는 중', 'speak');
+    await say(retry ? it.re : it.say, h => { if (barge && ear) unWatch = watchBarge(ear, () => { barged = true; h.stop(); }, leak); });
+    unWatch?.();
+    if (my !== tok) return;
+    await hear(my, it, retry, barged);
+  }
+  async function hear(my, it, retry, barged) {
+    chip('듣는 중', 'listen'); av.setState('listening'); if (!barged) cap('편하게 말씀해 주세요.');
+    ctl = {};
+    let r = await listen(ear, { endSil: O.endSil, maxWait: 12, avatar: av, ctl, onStart: () => cap('듣고 있어요…') });
+    if (my !== tok || r.cancel) return;
+    if (r.timeout) {
+      av.setState('idle');
+      if (!retry) { await say('천천히 생각하셔도 괜찮아요. 준비되시면 말씀해 주세요.'); if (my !== tok) return; return hear(my, it, true); }
+      chip('응답 대기', ''); cap('평가자가 응답을 선택하거나 다시 묻기를 누릅니다.'); return;
+    }
+    av.setState('thinking'); chip('생각 중', 'think');
+    let text = null;
+    try { text = sttState().ready ? await transcribe(r.audio, r.sr) : null; } catch (e) { text = null; }
+    r.audio.fill(0); r = null;
+    if (my !== tok) return;
+    const sg = text ? it.score(text) : null;
+    $('#heard').innerHTML = text != null ? `들은 말: <q>${esc(text || '(알아듣지 못함)')}</q>${sg ? ` → <b>${esc(it.opts.find(o => o[1] === sg.v)[0])}</b> 제안` : ''}` : '<span class="muted">음성 인식이 준비되지 않아 응답을 직접 선택해 주세요.</span>';
+    av.setState('idle');
+    if (sg) {
+      pick(sg.v, true); av.nod();
+      await say(ACK[(i + sg.v) % ACK.length]); if (my !== tok) return;
+      chip('확인 대기', ''); cap('평가자가 확인 후 확정합니다.');
+      if (O.autoNext && it.key !== 'q9') return confirm1();
+    } else if (text != null && !retry) {
+      await say('죄송해요, 잘 못 알아들었어요. ' + it.re, null); if (my !== tok) return;
+      return hear(my, it, true);
+    } else { chip('응답 대기', ''); cap('평가자가 응답을 선택해 주세요.'); }
+  }
+  async function confirm1() {
+    const it = ITEMS[i];
+    if (ans[it.key] == null) return;
+    tok++; ctl.cancel?.(); tts?.stop();
+    if (it.key === 'q9' && ans.q9 > 0 && !safetyOk) {
+      $('#safety').innerHTML = `<div class="riskbox"><b>안전 확인이 먼저입니다.</b> 9번 문항에 응답했습니다. 참여자를 혼자 두지 말고 지도교수에게 바로 알리세요. 자살예방상담전화 <a href="tel:109">109</a>(24시간), 정신건강위기상담 <a href="tel:15770199">1577-0199</a>를 안내하고, 위급하면 <a href="tel:119">119</a>에 연락합니다.
+        <label class="row" style="margin-top:10px"><input type="checkbox" id="sok"> <span>참여자 곁에서 안전 안내를 했습니다.</span></label><button class="btn primary block" id="sgo" style="margin-top:8px">확인하고 계속</button></div>`;
+      $('#sgo').onclick = () => { if (!$('#sok').checked) return toast('안전 안내 확인에 체크해 주세요'); safetyOk = true; $('#safety').innerHTML = ''; confirm1(); };
+      await say('솔직하게 말씀해 주셔서 고맙습니다. 이 부분은 옆에 계신 선생님과 꼭 함께 이야기 나누셨으면 좋겠어요.');
+      chip('평가자 확인', 'warn');
+      return;
+    }
+    i++;
+    if (i >= ITEMS.length) {
+      const my = ++tok; chip('마무리', ''); $('#qwrap').innerHTML = '';
+      await say('답해 주셔서 감사합니다. 결과를 정리할게요.'); if (my !== tok) return;
+      return finish(ans);
+    }
+    render(); ask();
+  }
+  $('#start').onclick = async () => {
+    $('#start').disabled = true;
+    try { ear = await openEar(); } catch (e) { $('#start').disabled = false; return toast('마이크 권한이 필요합니다'); }
+    $('#ctrl').innerHTML = '<button class="btn ghost" id="pause">일시 정지</button>';
+    $('#pause').onclick = () => { tok++; ctl.cancel?.(); tts?.stop(); av.setState('idle'); chip('일시 정지', ''); cap('다시 묻기를 누르면 이어서 진행합니다.'); };
+    const my = ++tok;
+    const stopLeak = measureLeak(ear);
+    await say('안녕하세요. 지금부터 지난 2주 동안의 마음 상태를 몇 가지 여쭤볼게요. 질문마다 전혀 없음, 며칠, 일주일 이상, 거의 매일 중에서 편하게 말씀해 주세요.');
+    leak = stopLeak();
+    if (barge && leak > 0.08) { barge = false; toast('스피커 소리가 마이크로 크게 들어와 끼어들기를 껐습니다. 헤드셋을 쓰면 켤 수 있습니다.'); }
+    if (my !== tok) return;
+    render(); ask();
+  };
+  $('#manual').onclick = () => { cleanup?.(); cleanup = null; S.manual = true; phqView(); };
+  const key = e => {
+    if (!$('#qwrap .opt') || /input|select|textarea/i.test(e.target.tagName)) return;
+    if (/^[0-3]$/.test(e.key)) pick(+e.key);
+    else if (e.key === 'Enter' && !$('#ok')?.disabled) { e.preventDefault(); confirm1(); }
+  };
+  addEventListener('keydown', key);
+  cleanup = () => { tok++; ctl.cancel?.(); tts?.stop(); ear?.close(); av?.dispose(); offStt?.(); removeEventListener('keydown', key); };
 }
 
 function finish(ans) {
@@ -167,7 +310,7 @@ function finish(ans) {
   if (model) flags.push({ domain: 'mood', level: model.positive ? 'warn' : 'ok', text: `음성 모델(${model.name} ${model.version}) 위험 확률 ${Math.round(model.p * 100)}%` });
   const prev = sessions.byCode(S.subject.code).filter(x => x.voice).pop();
   const s = {
-    ...S, phq: { answers: ans, total, sev, item9: ans.q9 }, voice: voice && Object.fromEntries(Object.entries(voice).map(([k, v]) => [k, round(v, 3)])), contrast, model,
+    ...S, phq: { answers: ans, total, sev, item9: ans.q9, how: S.mode === 'field' && !S.manual ? 'interview' : 'form' }, voice: voice && Object.fromEntries(Object.entries(voice).map(([k, v]) => [k, round(v, 3)])), contrast, model,
     prevId: prev?.id || null, level, flags,
     summary: `PHQ-9 ${total}점(${sev})${voice ? `, 말 속도 ${round(voice.speechRate, 1)}음절/초, 평균 쉼 ${round(voice.pauseMean, 2)}초` : ''}`
   };
@@ -273,9 +416,22 @@ function settingsView() {
       <label class="row" style="margin:8px 0"><input type="checkbox" id="sy" ${st.sync ? 'checked' : ''}> <span>학교 구글 시트로 자동 전송</span></label>
       <div class="muted" style="font-size:13px">전송 대기 ${pending()}건 · 마지막 전송 ${lastSync() ? fmtDate(lastSync(), true) : '-'}</div>
       <div class="row" style="margin-top:10px"><button class="btn ghost" id="save">저장</button><button class="btn line" id="send">지금 보내기</button></div><button class="btn ghost block" id="resend" style="margin-top:8px">이 기기 기록 전체 다시 보내기</button></div>
+    <div class="card"><h3>노트북 현장 모드</h3>
+      <p class="muted" style="font-size:13px">안내 캐릭터가 과제와 PHQ-9 문항을 읽어 주고, 대답을 이 기기 안의 음성 인식(Whisper)으로 듣고 응답을 제안합니다. 이 기기: ${fieldCapable() ? '<b>사용 가능</b>(GPU 지원 노트북·PC)' : '자동으로는 꺼짐(휴대폰·태블릿 또는 GPU 미지원)'}</p>
+      <label class="field"><span>사용</span><select class="input" id="fm"><option value="auto">자동(노트북·PC에서만 켜짐)</option><option value="on">항상 켜기</option><option value="off">끄기</option></select></label>
+      <label class="field"><span>음성 인식 모델</span><select class="input" id="sm"><option value="base">기본(base · GPU 사용, 빠름)</option><option value="small">정확(small · CPU 사용, 조금 느림)</option></select></label>
+      <label class="field"><span>말끝 판정(무음이 이만큼 이어지면 대답이 끝난 것으로 봄)</span><select class="input" id="es"><option value="0.8">0.8초</option><option value="1">1.0초</option><option value="1.3">1.3초</option><option value="1.6">1.6초(천천히 말하는 분)</option></select></label>
+      <label class="row" style="margin:6px 0"><input type="checkbox" id="bg" ${st.barge !== false ? 'checked' : ''}> <span>끼어들기: 질문 도중 대답하면 읽기를 멈추고 듣기</span></label>
+      <label class="row" style="margin:6px 0"><input type="checkbox" id="an" ${st.autoNext ? 'checked' : ''}> <span>제안 응답 자동 확정(9번 문항은 항상 평가자 확인)</span></label>
+      <div class="row" style="margin-top:8px"><button class="btn ghost" id="fsave">저장</button><button class="btn line" id="ftts">음성 안내 들어 보기</button><button class="btn line" id="fdl">음성 인식 미리 받기</button></div>
+      <div class="muted" id="fst" style="font-size:13px;margin-top:6px"></div></div>
     <div class="card"><h3>데이터</h3><p class="muted">측정별 음성 지표와 PHQ-9를 CSV로 내려받습니다(원음 없음).</p><button class="btn line block" id="csv" style="margin-top:8px">CSV 내려받기</button>
       <button class="btn danger block" id="wipe" style="margin-top:8px">이 기기 기록 모두 삭제</button></div>
     <p class="muted" style="font-size:13px">온보이스 시제품 v0.1 · 광주보건대학교${MODEL ? ` · 모델 ${esc(MODEL.name)} ${esc(MODEL.version)}` : ' · 판정 모델 미탑재'}</p></div>`;
+  $('#fm').value = st.fieldMode || 'auto'; $('#sm').value = st.sttModel || 'base'; $('#es').value = String(st.endSil || 1);
+  $('#fsave').onclick = () => { settings.set({ fieldMode: $('#fm').value, sttModel: $('#sm').value, endSil: +$('#es').value, barge: $('#bg').checked, autoNext: $('#an').checked }); toast('저장했습니다'); };
+  $('#ftts').onclick = async () => { speak('안녕하세요. 온보이스 안내 음성입니다. 지난 2주 동안 어떻게 지내셨는지 몇 가지 여쭤볼게요.'); const n = await ttsName(); $('#fst').textContent = n ? `안내 음성: ${n}` : '이 브라우저에 한국어 음성이 없습니다. 자막으로만 안내합니다.'; };
+  $('#fdl').onclick = () => { settings.set({ sttModel: $('#sm').value }); const off = onStt(x => { $('#fst').textContent = x.ready ? `음성 인식 준비됨 · ${x.label}` : x.err ? '음성 인식을 불러오지 못했습니다: ' + x.err : `받는 중 ${x.pct || 0}% · ${x.label || ''}`; if (x.ready || x.err) off(); }); loadSTT($('#sm').value).catch(() => {}); };
   $('#save').onclick = () => { settings.set({ assessor: $('#as').value.trim(), site: $('#si').value.trim(), sync: $('#sy').checked }); toast('저장했습니다'); };
   $('#send').onclick = async () => { try { const r = await flush(); toast(`${r.sent}건 전송했습니다`); } catch (e) { toast('전송 실패: ' + e.message); } settingsView(); };
   $('#resend').onclick = async () => { sessions.all().forEach(x => { if (!x.scores) { x.scores = scoresOf(x); const v = x.scores.filter(y => y != null); x.profile = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; sessions.save(x); } enqueue(x); }); try { const r = await flush(); toast(`${r.sent}건 전송했습니다`); } catch (e) { toast('전송 실패: ' + e.message); } settingsView(); };
