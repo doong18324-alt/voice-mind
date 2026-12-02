@@ -92,7 +92,7 @@ function taskView(i) {
   if (!t) { location.hash = '#/phq'; return; }
   const fld = S.mode === 'field';
   view.innerHTML = `<div class="wrap"><div class="eyebrow">녹음 ${i + 1} / ${TASKS.length}</div>${steps(i)}<h1>${esc(t.title)}</h1>
-    ${fld ? '<div class="stage mini"><div class="av" id="av"></div><button class="chip btnchip" id="again">다시 듣기</button></div>' : ''}
+
     <div class="card pcard"><p class="prompt">${esc(t.prompt)}</p>${t.text ? `<div class="infobox prompt">${esc(t.text)}</div>` : ''}${t.scene ? SCENE : ''}</div>
     <div class="card center">
       <button class="recbtn" id="rec">녹음</button>
@@ -104,16 +104,7 @@ function taskView(i) {
     ${t.skippable ? '<button class="btn ghost block" id="skip">이 과제 건너뛰기</button>' : ''}
   </div>`;
   let recording = false, t0 = 0, timer = null, raf = 0, av = null, tts = null;
-  if (fld) {
-    av = createGuide($('#av'));
-    if (av) $('#again').remove();   // 과제 지시문은 영상 안내자 목소리가 없으므로 화면 글로 안내
-    else {
-      av = createAvatar($('#av'));
-      const say = () => { tts?.stop(); tts = speak(t.prompt, { avatar: av }); };
-      setTimeout(() => { if (!recording) say(); }, 350);
-      $('#again').onclick = () => { if (!recording) say(); };
-    }
-  }
+  // AI 안내자는 PHQ 대화형 문진에서만 보여 준다
   const meter = () => { if (mic) $('#lv') && ($('#lv').style.width = Math.min(100, mic.level * 400) + '%'); raf = requestAnimationFrame(meter); };
   meter();
   const stop = async () => {
@@ -179,7 +170,7 @@ function interviewView() {
     { key: 'func', no: 10, text: '이 문제들 때문에 일, 집안일, 대인관계가 얼마나 어려웠습니까?', say: '마지막으로, 이런 문제들 때문에 일이나 집안일, 다른 사람과 지내는 게 얼마나 어려우셨어요? 전혀 어렵지 않음, 약간, 많이, 매우 중에서 말씀해 주세요.', opts: FUNC_OPT, score: scoreFunc, rk: 're_func', re: '전혀 어렵지 않음, 약간, 많이, 매우 중에서 다시 한 번 말씀해 주시겠어요?' }
   ];
   const O = fieldOpts(), ans = {};
-  let i = 0, ear = null, av = null, tts = null, ctl = {}, tok = 0, leak = 0, barge = O.barge, safetyOk = false, offStt = null;
+  let i = 0, leakDone = false, ear = null, av = null, tts = null, ctl = {}, tok = 0, leak = 0, barge = O.barge, safetyOk = false, offStt = null;
   view.innerHTML = `<div class="wrap"><div class="eyebrow">마지막 단계 · 대화형 문진</div>${steps(TASKS.length + 1)}
     <div class="stage"><div class="av" id="av"></div><div class="chip" id="chip">준비</div><div class="cap" id="cap">대화 시작을 누르면 안내 캐릭터가 PHQ-9 문항을 하나씩 읽어 드립니다.</div></div>
     <div class="sttbar" id="sttbar"></div>
@@ -210,24 +201,30 @@ function interviewView() {
     $('#qwrap').innerHTML = `<div class="card qcard"><div class="qno">${it.no <= 9 ? `${it.no} / 9` : '생활 영향'}</div><div class="ql">${esc(it.text)}</div>
       <div class="opts">${it.opts.map(([l, v]) => `<button class="opt ${ans[it.key] === v ? 'on' : ''}" data-v="${v}">${l}<small>${v}</small></button>`).join('')}</div>
       <div class="heard" id="heard"></div>
-      <div class="row" style="margin-top:10px"><button class="btn ghost" id="reask">다시 묻기</button><button class="btn primary" id="ok" ${ans[it.key] == null ? 'disabled' : ''}>확정하고 다음 ▶</button></div>
-      <div class="muted" style="font-size:12px;margin-top:6px">키보드: 0~3 선택, Enter 확정</div></div>`;
-    $$('#qwrap .opt').forEach(b => b.onclick = () => pick(+b.dataset.v));
+      <div class="row" style="margin-top:10px"><button class="btn ghost" id="prev" ${i === 0 ? 'disabled' : ''}>◀ 이전 문항</button><button class="btn ghost" id="reask">다시 묻기</button></div>
+      <div class="muted" style="font-size:12px;margin-top:6px">답을 누르면 바로 다음 문항으로 넘어갑니다. 키보드: 0~3</div></div>`;
+    $$('#qwrap .opt').forEach(b => b.onclick = () => { pick(+b.dataset.v); confirm1(); });
     $('#reask').onclick = () => ask();
-    $('#ok').onclick = () => confirm1();
+    $('#prev').onclick = () => back();
   }
   function pick(v, sugg) {
     const it = ITEMS[i]; ans[it.key] = v;
     $$('#qwrap .opt').forEach(b => { b.classList.toggle('on', +b.dataset.v === v); b.classList.toggle('sugg', !!sugg && +b.dataset.v === v); });
-    $('#ok').disabled = false;
+  }
+  function back() {
+    if (i === 0) return;
+    tok++; ctl.cancel?.(); tts?.stop(); $('#safety').innerHTML = '';
+    i--; render(); ask();
   }
   async function ask(retry) {
     const my = ++tok; const it = ITEMS[i];
     ctl.cancel?.(); tts?.stop();
     let barged = false, unWatch = null;
     chip('말하는 중', 'speak');
-    await say(retry ? it.re : it.say, h => { if (barge && ear) unWatch = watchBarge(ear, () => { barged = true; h.stop(); }, leak); }, retry ? it.rk : it.key);
+    const stopLeak = leakDone ? null : measureLeak(ear);
+    await say(retry ? it.re : it.say, h => { if (barge && ear && leakDone) unWatch = watchBarge(ear, () => { barged = true; h.stop(); }, leak); }, retry ? it.rk : it.key);
     unWatch?.();
+    if (stopLeak) { leak = stopLeak(); leakDone = true; if (barge && leak > 0.08) { barge = false; toast('스피커 소리가 마이크로 크게 들어와 끼어들기를 껐습니다. 헤드셋을 쓰면 켤 수 있습니다.'); } }
     if (my !== tok) return;
     await hear(my, it, retry, barged);
   }
@@ -252,7 +249,7 @@ function interviewView() {
     if (sg) {
       pick(sg.v, true); av.nod();
       { const a = (i + sg.v) % ACK.length; await say(ACK[a], null, 'ack' + a); } if (my !== tok) return;
-      chip('확인 대기', ''); cap('평가자가 확인 후 확정합니다.');
+      chip('확인 대기', ''); cap('맞으면 표시된 답을 눌러 주세요. 다른 답을 누르셔도 됩니다.');
       if (O.autoNext && it.key !== 'q9') return confirm1();
     } else if (text != null && !retry) {
       await say('죄송해요, 잘 못 알아들었어요. ' + it.re, null, it.rk); if (my !== tok) return;
@@ -285,18 +282,19 @@ function interviewView() {
     $('#ctrl').innerHTML = '<button class="btn ghost" id="pause">일시 정지</button>';
     $('#pause').onclick = () => { tok++; ctl.cancel?.(); tts?.stop(); av.setState('idle'); chip('일시 정지', ''); cap('다시 묻기를 누르면 이어서 진행합니다.'); };
     const my = ++tok;
-    const stopLeak = measureLeak(ear);
-    await say('안녕하세요. 지금부터 지난 2주 동안의 마음 상태를 몇 가지 여쭤볼게요. 질문마다 전혀 없음, 며칠, 일주일 이상, 거의 매일 중에서 편하게 말씀해 주세요.', null, 'intro');
-    leak = stopLeak();
-    if (barge && leak > 0.08) { barge = false; toast('스피커 소리가 마이크로 크게 들어와 끼어들기를 껐습니다. 헤드셋을 쓰면 켤 수 있습니다.'); }
+    // 인사 영상은 발음이 어색해 쓰지 않는다. 미소·끄덕임 영상과 자막으로 인사하고 바로 1번 문항을 읽는다.
+    chip('인사', 'speak'); av.nod?.();
+    cap('안녕하세요. 지난 2주 동안 어떻게 지내셨는지 몇 가지 여쭤볼게요. 전혀 없음, 며칠, 일주일 이상, 거의 매일 중에서 말씀하시거나, 숫자 0, 1, 2, 3으로 답하셔도 됩니다.');
+    await new Promise(r => setTimeout(r, 6000));
     if (my !== tok) return;
     render(); ask();
   };
   $('#manual').onclick = () => { cleanup?.(); cleanup = null; S.manual = true; phqView(); };
   const key = e => {
     if (!$('#qwrap .opt') || /input|select|textarea/i.test(e.target.tagName)) return;
-    if (/^[0-3]$/.test(e.key)) pick(+e.key);
-    else if (e.key === 'Enter' && !$('#ok')?.disabled) { e.preventDefault(); confirm1(); }
+    if (/^[0-3]$/.test(e.key)) { pick(+e.key); confirm1(); }
+    else if (e.key === 'Enter' && ans[ITEMS[i]?.key] != null) { e.preventDefault(); confirm1(); }
+    else if (e.key === 'Backspace') { e.preventDefault(); back(); }
   };
   addEventListener('keydown', key);
   cleanup = () => { tok++; ctl.cancel?.(); tts?.stop(); ear?.close(); av?.dispose(); offStt?.(); removeEventListener('keydown', key); };
@@ -439,7 +437,7 @@ function settingsView() {
       <button class="btn danger block" id="wipe" style="margin-top:8px">이 기기 기록 모두 삭제</button></div>
     <p class="muted" style="font-size:13px">온보이스 시제품 v0.1 · 광주보건대학교${MODEL ? ` · 모델 ${esc(MODEL.name)} ${esc(MODEL.version)}` : ' · 판정 모델 미탑재'}</p></div>`;
   $('#fm').value = st.fieldMode || 'auto'; $('#sm').value = st.sttModel || 'base'; $('#es').value = String(st.endSil || 1);
-  { const PV = [['intro','인사'],['q1','1번'],['q2','2번'],['q3','3번'],['q4','4번'],['q5','5번'],['q6','6번'],['q7','7번'],['q8','8번'],['q9','9번'],['func','생활 영향'],['ack1','맞장구'],['ack0','맞장구(짧게)'],['wait','기다림'],['re_phq','다시 묻기'],['safety','안전 안내'],['outro','마무리']];
+  { const PV = [['q1','1번'],['q2','2번'],['q3','3번'],['q4','4번'],['q5','5번'],['q6','6번'],['q7','7번'],['q8','8번'],['q9','9번'],['func','생활 영향'],['ack1','맞장구'],['ack0','맞장구(짧게)'],['wait','기다림'],['re_phq','다시 묻기'],['safety','안전 안내'],['outro','마무리']];
     const g = createGuide($('#pv'));
     if (!g) $('#pvlist').innerHTML = '<span class="muted">안내자 영상이 없습니다.</span>';
     else { $('#pvlist').innerHTML = PV.map(([k, l]) => `<button class="opt" data-k="${k}">${l}</button>`).join('');

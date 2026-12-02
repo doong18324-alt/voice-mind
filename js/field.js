@@ -200,5 +200,21 @@ function scoreBy(table, text) {
   const last = keep[keep.length - 1];
   return { v: last.v, cue: last.w };
 }
-export const scorePhq = t => scoreBy(PHQ_KW, t);
-export const scoreFunc = t => scoreBy(FUNC_KW, t);
+// 숫자로 답해도 알아듣는다: "0", "1번", "2점이요", "삼", "셋이요" 등 (0 전혀, 1 며칠·약간, 2 일주일 이상·많이, 3 거의 매일·매우)
+const NUM = { '0': 0, '영': 0, '공': 0, '빵': 0, 'zero': 0, '1': 1, '일': 1, '하나': 1, '한': 1, '2': 2, '이': 2, '둘': 2, '두': 2, '3': 3, '삼': 3, '셋': 3, '세': 3 };
+const NUM_ONLY = /^\s*(?:음+|어+|그+|저+|답은?|정답은?|제\s*답은?)?[\s,.]*(0|1|2|3|영|공|빵|일|하나|이|둘|삼|셋)\s*(?:번|점)?\s*(?:이요|요|이에요|예요|입니다|이라고요|이요\?)?[\s.!?~]*$/;
+const NUM_IN = /(?<![0-9])([0-3])\s*(?:번|점)?(?![0-9]|\s*(?:주|일|시|분|개월|달|년|살|회|번째|명))|(?<![가-힣])(영|공|빵|하나|둘|셋|삼)\s*(?:번|점)(?![가-힣])|(?<![가-힣])(일|이)\s*(?:번|점)(?![가-힣])/g;
+function scoreNum(text) {
+  if (!text) return null;
+  const m = text.match(NUM_ONLY);
+  if (m) return { v: NUM[m[1]], cue: m[1] + '번' };
+  return null;
+}
+function scoreNumLoose(text) {
+  let last = null, m; NUM_IN.lastIndex = 0;
+  while ((m = NUM_IN.exec(text))) last = m[1] || m[2] || m[3];
+  return last != null && NUM[last] != null ? { v: NUM[last], cue: last + '번' } : null;
+}
+const withNum = table => t => scoreNum(t) || scoreBy(table, t) || (t ? scoreNumLoose(t) : null);
+export const scorePhq = withNum(PHQ_KW);
+export const scoreFunc = withNum(FUNC_KW);
