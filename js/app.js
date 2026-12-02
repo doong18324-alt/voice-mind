@@ -423,6 +423,9 @@ function settingsView() {
       <label class="row" style="margin:8px 0"><input type="checkbox" id="sy" ${st.sync ? 'checked' : ''}> <span>학교 구글 시트로 자동 전송</span></label>
       <div class="muted" style="font-size:13px">전송 대기 ${pending()}건 · 마지막 전송 ${lastSync() ? fmtDate(lastSync(), true) : '-'}</div>
       <div class="row" style="margin-top:10px"><button class="btn ghost" id="save">저장</button><button class="btn line" id="send">지금 보내기</button></div><button class="btn ghost block" id="resend" style="margin-top:8px">이 기기 기록 전체 다시 보내기</button></div>
+    <div class="card"><h3>AI 안내자 미리 보기</h3><p class="muted" style="font-size:13px">대화형 문진에서 안내자가 말하는 영상입니다. 눌러서 바로 들어 보실 수 있습니다.</p>
+      <div class="stage" style="height:340px"><div class="av" id="pv"></div><div class="cap" id="pvcap">아래에서 대사를 고르세요.</div></div>
+      <div class="opts" id="pvlist"></div></div>
     <div class="card"><h3>노트북 현장 모드</h3>
       <p class="muted" style="font-size:13px">안내 캐릭터가 과제와 PHQ-9 문항을 읽어 주고, 대답을 이 기기 안의 음성 인식(Whisper)으로 듣고 응답을 제안합니다. 이 기기: ${fieldCapable() ? '<b>사용 가능</b>(GPU 지원 노트북·PC)' : '자동으로는 꺼짐(휴대폰·태블릿 또는 GPU 미지원)'}</p>
       <label class="field"><span>사용</span><select class="input" id="fm"><option value="auto">자동(노트북·PC에서만 켜짐)</option><option value="on">항상 켜기</option><option value="off">끄기</option></select></label>
@@ -436,6 +439,13 @@ function settingsView() {
       <button class="btn danger block" id="wipe" style="margin-top:8px">이 기기 기록 모두 삭제</button></div>
     <p class="muted" style="font-size:13px">온보이스 시제품 v0.1 · 광주보건대학교${MODEL ? ` · 모델 ${esc(MODEL.name)} ${esc(MODEL.version)}` : ' · 판정 모델 미탑재'}</p></div>`;
   $('#fm').value = st.fieldMode || 'auto'; $('#sm').value = st.sttModel || 'base'; $('#es').value = String(st.endSil || 1);
+  { const PV = [['intro','인사'],['q1','1번'],['q2','2번'],['q3','3번'],['q4','4번'],['q5','5번'],['q6','6번'],['q7','7번'],['q8','8번'],['q9','9번'],['func','생활 영향'],['ack1','맞장구'],['ack0','맞장구(짧게)'],['wait','기다림'],['re_phq','다시 묻기'],['safety','안전 안내'],['outro','마무리']];
+    const g = createGuide($('#pv'));
+    if (!g) $('#pvlist').innerHTML = '<span class="muted">안내자 영상이 없습니다.</span>';
+    else { $('#pvlist').innerHTML = PV.map(([k, l]) => `<button class="opt" data-k="${k}">${l}</button>`).join('');
+      let h = null;
+      $$('#pvlist .opt').forEach(b => b.onclick = () => { h?.stop(); $('#pvcap').textContent = g.text(b.dataset.k); h = g.say(b.dataset.k, why => { if (why === 'error') $('#pvcap').textContent = '재생하지 못했습니다. 인터넷 연결을 확인해 주세요.'; }); });
+      const prev = cleanup; cleanup = () => { h?.stop(); g.dispose(); prev?.(); }; } }
   $('#fsave').onclick = () => { settings.set({ fieldMode: $('#fm').value, sttModel: $('#sm').value, endSil: +$('#es').value, barge: $('#bg').checked, autoNext: $('#an').checked }); toast('저장했습니다'); };
   $('#ftts').onclick = async () => { speak('안녕하세요. 온보이스 안내 음성입니다. 지난 2주 동안 어떻게 지내셨는지 몇 가지 여쭤볼게요.'); const n = await ttsName(); $('#fst').textContent = n ? `안내 음성: ${n}` : '이 브라우저에 한국어 음성이 없습니다. 자막으로만 안내합니다.'; };
   $('#fdl').onclick = () => { settings.set({ sttModel: $('#sm').value }); const off = onStt(x => { $('#fst').textContent = x.ready ? `음성 인식 준비됨 · ${x.label}` : x.err ? '음성 인식을 불러오지 못했습니다: ' + x.err : `받는 중 ${x.pct || 0}% · ${x.label || ''}`; if (x.ready || x.err) off(); }); loadSTT($('#sm').value).catch(() => {}); };
