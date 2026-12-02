@@ -24,7 +24,9 @@
 .recbtn{width:96px;height:96px;border-radius:50%;border:0;background:#ff3b30;color:#fff;font-size:17px;font-weight:700;margin:8px auto;display:block;box-shadow:0 8px 24px rgba(255,59,48,.3);cursor:pointer}
 .recbtn.on{animation:pulse 1.4s infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,59,48,.45)}70%{box-shadow:0 0 0 18px rgba(255,59,48,0)}100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}}
-.prompt{font-size:19px;line-height:1.65;letter-spacing:-.01em}
+.prompt{font-size:27px;font-weight:600;line-height:1.45;letter-spacing:-.02em;margin:0}
+.pcard{padding:14px 20px}
+.pcard .infobox.prompt{font-size:24px!important;font-weight:500;line-height:1.7;margin-top:10px}
 .steps{display:flex;gap:6px;margin:6px 0 14px}
 .steps i{flex:1;height:4px;border-radius:2px;background:var(--fill2)}
 .steps i.done{background:var(--blue)}
@@ -71,10 +73,11 @@ details.card[open] summary{margin-bottom:8px}
 .stage .chip.speak{background:#5856d6}.stage .chip.listen{background:#0a84ff;animation:pl 1.2s infinite}.stage .chip.think{background:#8e8e93}.stage .chip.warn{background:#ff3b30}
 .stage .btnchip{left:auto;right:12px;cursor:pointer}
 @keyframes pl{50%{opacity:.6}}
-.stage .cap{position:absolute;left:12px;right:12px;bottom:12px;padding:10px 14px;border-radius:14px;background:rgba(30,28,70,.72);color:#fff;font-size:17px;line-height:1.5;backdrop-filter:blur(6px)}
+.stage .cap{position:absolute;left:12px;right:12px;bottom:12px;padding:10px 14px;border-radius:14px;background:rgba(30,28,70,.72);color:#fff;font-size:20px;line-height:1.5;backdrop-filter:blur(6px)}
 .sttbar{font-size:13px;color:var(--label2,#666);margin:-4px 0 10px}.sttbar .ok{color:#34c759}.sttbar .bad{color:#ff3b30}.sttbar .wait{color:#ff9f0a}
 .pbar{height:5px;border-radius:3px;background:rgba(127,127,160,.2);margin-top:5px;overflow:hidden}.pbar i{display:block;height:100%;background:linear-gradient(90deg,#5856d6,#64d2ff);transition:width .3s}
-.qcard .qno{font-size:13px;font-weight:700;color:#5856d6;margin-bottom:4px}.qcard .ql{font-size:19px;line-height:1.5;margin-bottom:10px}
+.qcard .qno{font-size:13px;font-weight:700;color:#5856d6;margin-bottom:4px}.qcard .ql{font-size:25px;font-weight:600;line-height:1.45;margin-bottom:12px}
+.qcard .opt{font-size:19px;padding:12px 20px}
 .qcard .opt small{margin-left:6px;opacity:.5;font-size:12px}
 .qcard .opt.sugg{box-shadow:0 0 0 3px rgba(88,86,214,.35)}
 .heard{margin-top:10px;font-size:14px;min-height:20px}.heard q{font-style:normal;background:rgba(127,127,160,.12);padding:2px 6px;border-radius:6px}

@@ -93,7 +93,7 @@ function taskView(i) {
   const fld = S.mode === 'field';
   view.innerHTML = `<div class="wrap"><div class="eyebrow">녹음 ${i + 1} / ${TASKS.length}</div>${steps(i)}<h1>${esc(t.title)}</h1>
     ${fld ? '<div class="stage mini"><div class="av" id="av"></div><button class="chip btnchip" id="again">다시 듣기</button></div>' : ''}
-    <div class="card"><p class="prompt">${esc(t.prompt)}</p>${t.text ? `<div class="infobox prompt" style="font-size:19px">${esc(t.text)}</div>` : ''}${t.scene ? SCENE : ''}</div>
+    <div class="card pcard"><p class="prompt">${esc(t.prompt)}</p>${t.text ? `<div class="infobox prompt">${esc(t.text)}</div>` : ''}${t.scene ? SCENE : ''}</div>
     <div class="card center">
       <button class="recbtn" id="rec">녹음</button>
       <div class="meter"><i id="lv"></i></div>
