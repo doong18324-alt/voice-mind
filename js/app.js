@@ -5,6 +5,7 @@ import { settings, sessions, enqueue, flush, pending, lastSync } from './store.j
 import { predict, MODEL } from './model.js';
 import { fieldOn, fieldCapable, fieldOpts, speak, openEar, listen, watchBarge, measureLeak, loadSTT, sttState, onStt, transcribe, scorePhq, scoreFunc, ttsName } from './field.js';
 import { createAvatar } from './avatar.js';
+import { createGuide, warmGuide } from './guide.js';
 
 const view = $('#view');
 let S = null;            // 진행 중 세션
@@ -83,7 +84,7 @@ function newSession() {
     settings.set({ assessor: $('#as').value.trim() });
     try { await openMic(); } catch (e) { $('#err').innerHTML = '<div class="riskbox">마이크 권한이 필요합니다. 브라우저 설정에서 마이크를 허용해 주세요.</div>'; return; }
     S = { id: uid(), time: Date.now(), subject: { code, name: $('#name').value.trim(), birthYear: by, sex: $('#sex').value }, tasks: {}, quality: {}, mode: fieldOn() ? 'field' : 'mobile' };
-    if (S.mode === 'field') loadSTT().catch(() => {});
+    if (S.mode === 'field') { loadSTT().catch(() => {}); warmGuide(); }
     location.hash = '#/task/0';
   };
 }
@@ -107,10 +108,14 @@ function taskView(i) {
   </div>`;
   let recording = false, t0 = 0, timer = null, raf = 0, av = null, tts = null;
   if (fld) {
-    av = createAvatar($('#av'));
-    const say = () => { tts?.stop(); tts = speak(t.prompt, { avatar: av }); };
-    setTimeout(() => { if (!recording) say(); }, 350);
-    $('#again').onclick = () => { if (!recording) say(); };
+    av = createGuide($('#av'));
+    if (av) $('#again').remove();   // 과제 지시문은 영상 안내자 목소리가 없으므로 화면 글로 안내
+    else {
+      av = createAvatar($('#av'));
+      const say = () => { tts?.stop(); tts = speak(t.prompt, { avatar: av }); };
+      setTimeout(() => { if (!recording) say(); }, 350);
+      $('#again').onclick = () => { if (!recording) say(); };
+    }
   }
   const meter = () => { if (mic) $('#lv') && ($('#lv').style.width = Math.min(100, mic.level * 400) + '%'); raf = requestAnimationFrame(meter); };
   meter();
@@ -173,8 +178,8 @@ const FUNC_OPT = [['전혀 어렵지 않음', 0], ['약간 어려움', 1], ['많
 const ACK = ['네, 알겠습니다.', '네, 말씀 감사합니다.', '네.', '네, 알겠어요.'];
 function interviewView() {
   const ITEMS = [
-    ...PHQ.map((q, k) => ({ key: 'q' + (k + 1), no: k + 1, text: q, say: `지난 2주 동안, ${q}. 이런 일이 얼마나 자주 있으셨어요?`, opts: PHQ_OPT, score: scorePhq, re: '전혀 없음, 며칠, 일주일 이상, 거의 매일 중에서 다시 한 번 말씀해 주시겠어요?' })),
-    { key: 'func', no: 10, text: '이 문제들 때문에 일, 집안일, 대인관계가 얼마나 어려웠습니까?', say: '마지막으로, 이런 문제들 때문에 일이나 집안일, 다른 사람과 지내는 게 얼마나 어려우셨어요? 전혀 어렵지 않음, 약간, 많이, 매우 중에서 말씀해 주세요.', opts: FUNC_OPT, score: scoreFunc, re: '전혀 어렵지 않음, 약간, 많이, 매우 중에서 다시 한 번 말씀해 주시겠어요?' }
+    ...PHQ.map((q, k) => ({ key: 'q' + (k + 1), no: k + 1, text: q, say: `지난 2주 동안, ${q}. 이런 일이 얼마나 자주 있으셨어요?`, opts: PHQ_OPT, score: scorePhq, rk: 're_phq', re: '전혀 없음, 며칠, 일주일 이상, 거의 매일 중에서 다시 한 번 말씀해 주시겠어요?' })),
+    { key: 'func', no: 10, text: '이 문제들 때문에 일, 집안일, 대인관계가 얼마나 어려웠습니까?', say: '마지막으로, 이런 문제들 때문에 일이나 집안일, 다른 사람과 지내는 게 얼마나 어려우셨어요? 전혀 어렵지 않음, 약간, 많이, 매우 중에서 말씀해 주세요.', opts: FUNC_OPT, score: scoreFunc, rk: 're_func', re: '전혀 어렵지 않음, 약간, 많이, 매우 중에서 다시 한 번 말씀해 주시겠어요?' }
   ];
   const O = fieldOpts(), ans = {};
   let i = 0, ear = null, av = null, tts = null, ctl = {}, tok = 0, leak = 0, barge = O.barge, safetyOk = false, offStt = null;
@@ -186,7 +191,7 @@ function interviewView() {
     <div class="row" id="ctrl"><button class="btn primary" id="start">대화 시작</button></div>
     <button class="btn ghost block" id="manual" style="margin-top:8px">버튼 설문으로 바꾸기</button>
     <p class="muted" style="font-size:13px;margin-top:10px">음성 인식은 이 노트북 안에서만 처리합니다. 들은 말과 응답 음성은 저장하지 않고, 확정한 점수만 남깁니다. 제안된 응답은 평가자가 확인한 뒤 확정합니다.</p></div>`;
-  av = createAvatar($('#av'));
+  av = createGuide($('#av')) || createAvatar($('#av'));
   const chip = (t, c = '') => { $('#chip').textContent = t; $('#chip').className = 'chip ' + c; };
   const cap = t => { $('#cap').textContent = t; };
   const sttBar = st => {
@@ -196,7 +201,12 @@ function interviewView() {
       : `<span class="wait">●</span> 음성 인식 모델 받는 중 ${st.pct || 0}% · ${esc(st.label || '')} <small>(처음 한 번만, 이후에는 저장된 모델 사용)</small><div class="pbar"><i style="width:${st.pct || 0}%"></i></div>`;
   };
   sttBar(sttState()); offStt = onStt(sttBar); loadSTT().catch(() => {});
-  const say = (text, mine) => new Promise(res => { cap(text); tts = speak(text, { avatar: av, onDone: why => res(why) }); if (mine) mine(tts); });
+  // 키에 해당하는 립싱크 영상이 있으면 영상으로, 없으면 일러스트+브라우저 음성으로 말한다
+  const say = (text, mine, k) => new Promise(res => {
+    if (k && av.has?.(k)) { cap(av.text(k)); tts = av.say(k, why => { if (why === 'error') { tts = speak(text, { onDone: w => res(w) }); } else res(why); }); }
+    else { cap(text); tts = speak(text, { avatar: av, onDone: why => res(why) }); }
+    if (mine) mine({ stop: () => tts?.stop() });
+  });
 
   function render() {
     const it = ITEMS[i];
@@ -219,7 +229,7 @@ function interviewView() {
     ctl.cancel?.(); tts?.stop();
     let barged = false, unWatch = null;
     chip('말하는 중', 'speak');
-    await say(retry ? it.re : it.say, h => { if (barge && ear) unWatch = watchBarge(ear, () => { barged = true; h.stop(); }, leak); });
+    await say(retry ? it.re : it.say, h => { if (barge && ear) unWatch = watchBarge(ear, () => { barged = true; h.stop(); }, leak); }, retry ? it.rk : it.key);
     unWatch?.();
     if (my !== tok) return;
     await hear(my, it, retry, barged);
@@ -231,7 +241,7 @@ function interviewView() {
     if (my !== tok || r.cancel) return;
     if (r.timeout) {
       av.setState('idle');
-      if (!retry) { await say('천천히 생각하셔도 괜찮아요. 준비되시면 말씀해 주세요.'); if (my !== tok) return; return hear(my, it, true); }
+      if (!retry) { await say('천천히 생각하셔도 괜찮아요. 준비되시면 말씀해 주세요.', null, 'wait'); if (my !== tok) return; return hear(my, it, true); }
       chip('응답 대기', ''); cap('평가자가 응답을 선택하거나 다시 묻기를 누릅니다.'); return;
     }
     av.setState('thinking'); chip('생각 중', 'think');
@@ -244,11 +254,11 @@ function interviewView() {
     av.setState('idle');
     if (sg) {
       pick(sg.v, true); av.nod();
-      await say(ACK[(i + sg.v) % ACK.length]); if (my !== tok) return;
+      { const a = (i + sg.v) % ACK.length; await say(ACK[a], null, 'ack' + a); } if (my !== tok) return;
       chip('확인 대기', ''); cap('평가자가 확인 후 확정합니다.');
       if (O.autoNext && it.key !== 'q9') return confirm1();
     } else if (text != null && !retry) {
-      await say('죄송해요, 잘 못 알아들었어요. ' + it.re, null); if (my !== tok) return;
+      await say('죄송해요, 잘 못 알아들었어요. ' + it.re, null, it.rk); if (my !== tok) return;
       return hear(my, it, true);
     } else { chip('응답 대기', ''); cap('평가자가 응답을 선택해 주세요.'); }
   }
@@ -260,14 +270,14 @@ function interviewView() {
       $('#safety').innerHTML = `<div class="riskbox"><b>안전 확인이 먼저입니다.</b> 9번 문항에 응답했습니다. 참여자를 혼자 두지 말고 지도교수에게 바로 알리세요. 자살예방상담전화 <a href="tel:109">109</a>(24시간), 정신건강위기상담 <a href="tel:15770199">1577-0199</a>를 안내하고, 위급하면 <a href="tel:119">119</a>에 연락합니다.
         <label class="row" style="margin-top:10px"><input type="checkbox" id="sok"> <span>참여자 곁에서 안전 안내를 했습니다.</span></label><button class="btn primary block" id="sgo" style="margin-top:8px">확인하고 계속</button></div>`;
       $('#sgo').onclick = () => { if (!$('#sok').checked) return toast('안전 안내 확인에 체크해 주세요'); safetyOk = true; $('#safety').innerHTML = ''; confirm1(); };
-      await say('솔직하게 말씀해 주셔서 고맙습니다. 이 부분은 옆에 계신 선생님과 꼭 함께 이야기 나누셨으면 좋겠어요.');
+      await say('솔직하게 말씀해 주셔서 고맙습니다. 이 부분은 옆에 계신 선생님과 꼭 함께 이야기 나누셨으면 좋겠어요.', null, 'safety');
       chip('평가자 확인', 'warn');
       return;
     }
     i++;
     if (i >= ITEMS.length) {
       const my = ++tok; chip('마무리', ''); $('#qwrap').innerHTML = '';
-      await say('답해 주셔서 감사합니다. 결과를 정리할게요.'); if (my !== tok) return;
+      await say('답해 주셔서 감사합니다. 결과를 정리할게요.', null, 'outro'); if (my !== tok) return;
       return finish(ans);
     }
     render(); ask();
@@ -279,7 +289,7 @@ function interviewView() {
     $('#pause').onclick = () => { tok++; ctl.cancel?.(); tts?.stop(); av.setState('idle'); chip('일시 정지', ''); cap('다시 묻기를 누르면 이어서 진행합니다.'); };
     const my = ++tok;
     const stopLeak = measureLeak(ear);
-    await say('안녕하세요. 지금부터 지난 2주 동안의 마음 상태를 몇 가지 여쭤볼게요. 질문마다 전혀 없음, 며칠, 일주일 이상, 거의 매일 중에서 편하게 말씀해 주세요.');
+    await say('안녕하세요. 지금부터 지난 2주 동안의 마음 상태를 몇 가지 여쭤볼게요. 질문마다 전혀 없음, 며칠, 일주일 이상, 거의 매일 중에서 편하게 말씀해 주세요.', null, 'intro');
     leak = stopLeak();
     if (barge && leak > 0.08) { barge = false; toast('스피커 소리가 마이크로 크게 들어와 끼어들기를 껐습니다. 헤드셋을 쓰면 켤 수 있습니다.'); }
     if (my !== tok) return;
