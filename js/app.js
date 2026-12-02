@@ -1,6 +1,6 @@
 import { $, $$, esc, uid, toast, fmtDate, round } from './ui.js';
 import { analyzeSpeech, resampleTo16k, combine } from './vdsp.js';
-import { TASKS, SCENE, PHQ, PHQ_OPT, FEATURES } from './content.js';
+import { TASKS, SCENE, PHQ, PHQ_OPT, FEATURES, GDS, gdsScore } from './content.js';
 import { settings, sessions, enqueue, flush, pending, lastSync } from './store.js';
 import { predict, MODEL } from './model.js';
 import { fieldOn, fieldCapable, fieldOpts, speak, openEar, listen, watchBarge, measureLeak, loadSTT, sttState, onStt, transcribe, scorePhq, scoreFunc, ttsName } from './field.js';
@@ -301,6 +301,7 @@ function interviewView() {
 }
 
 function finish(ans) {
+  if (settings.get().research && !S.gdsDone) { S.phqAns = ans; location.hash = '#/gds'; return; }
   const total = PHQ.reduce((s, _, k) => s + ans['q' + (k + 1)], 0);
   const sev = total >= 20 ? '심한 우울' : total >= 15 ? '중등도-심한 우울' : total >= 10 ? '중등도 우울' : total >= 5 ? '가벼운 우울' : '우울 아님';
   const spont = TASKS.filter(t => t.spont).map(t => S.tasks[t.k]).filter(f => f && !f.skipped);
@@ -312,12 +313,13 @@ function finish(ans) {
   let level = total >= 10 ? 'risk' : total >= 5 ? 'warn' : 'ok';
   flags.push({ domain: 'mood', level, text: `PHQ-9 ${total}점, ${sev}` });
   if (ans.q9 > 0) { level = 'risk'; flags.push({ domain: 'mood', level: 'risk', text: '9번 문항 양성: 즉시 안전 확인, 자살예방상담전화 109 안내, 지도교수 보고' }); }
+  if (S.gds) flags.push({ domain: 'mood', level: S.gds.total >= 8 ? 'warn' : 'ok', text: `GDS-15 ${S.gds.total}점` });
   if (model) flags.push({ domain: 'mood', level: model.positive ? 'warn' : 'ok', text: `음성 모델(${model.name} ${model.version}) 위험 확률 ${Math.round(model.p * 100)}%` });
   const prev = sessions.byCode(S.subject.code).filter(x => x.voice).pop();
   const s = {
     ...S, phq: { answers: ans, total, sev, item9: ans.q9, how: S.mode === 'field' && !S.manual ? 'interview' : 'form' }, voice: voice && Object.fromEntries(Object.entries(voice).map(([k, v]) => [k, round(v, 3)])), contrast, model,
     prevId: prev?.id || null, level, flags,
-    summary: `PHQ-9 ${total}점(${sev})${voice ? `, 말 속도 ${round(voice.speechRate, 1)}음절/초, 평균 쉼 ${round(voice.pauseMean, 2)}초` : ''}`
+    summary: `PHQ-9 ${total}점(${sev})${S.gds ? `, GDS-15 ${S.gds.total}점` : ''}${voice ? `, 말 속도 ${round(voice.speechRate, 1)}음절/초, 평균 쉼 ${round(voice.pauseMean, 2)}초` : ''}`
   };
   s.scores = scoresOf(s); const sv = s.scores.filter(x => x != null); s.profile = sv.length ? Math.round(sv.reduce((a, b) => a + b, 0) / sv.length) : null;
   sessions.save(s); enqueue(s); S = null;
@@ -325,6 +327,40 @@ function finish(ans) {
   location.hash = '#/result/' + s.id;
 }
 
+
+/* ---------- 연구 모드: 노인우울척도 단축형(GDS-15) ---------- */
+function gdsView() {
+  if (!S || !S.phqAns) { location.hash = '#/'; return; }
+  const ans = S.gds?.answers ? { ...S.gds.answers } : {};
+  const before = sessions.byCode(S.subject.code).length;
+  let i = 0;
+  const done = () => { S.gds = { answers: ans, total: gdsScore(ans), version: 'GDS-15 임시 문구' }; S.gdsDone = true; finish(S.phqAns); };
+  const draw = () => {
+    if (i < 0) i = 0;
+    if (i >= GDS.length) return done();
+    const [q] = GDS[i], k = 'g' + (i + 1);
+    view.innerHTML = `<div class="wrap"><div class="eyebrow">연구 모드 · 노인우울척도(GDS-15)</div>${steps(TASKS.length + 1)}
+      ${i === 0 ? `<div class="infobox" style="font-size:19px;color:var(--label);line-height:1.6">지난 1주일 동안 어떻게 느끼셨는지 "예" 또는 "아니오"로 답해 주세요.${before ? ` 이 참여자는 이전 측정 기록이 ${before}건 있습니다. 2차 측정이면 건너뛰어도 됩니다.` : ''}</div>` : ''}
+      <div class="card qcard"><div class="qno">${i + 1} / ${GDS.length}</div><div class="ql">${esc(q)}</div>
+        <div class="yn"><button class="opt ${ans[k] === 1 ? 'on' : ''}" data-v="1">예</button><button class="opt ${ans[k] === 0 ? 'on' : ''}" data-v="0">아니오</button></div>
+        <div class="row" style="margin-top:14px"><button class="btn ghost" id="gprev" ${i === 0 ? 'disabled' : ''}>◀ 이전 문항</button></div>
+        <div class="muted" style="font-size:12px;margin-top:6px">답을 누르면 바로 다음 문항으로 넘어갑니다. 키보드: Y 예, N 아니오</div></div>
+      <button class="btn ghost block" id="gskip">이번 회차는 GDS 건너뛰기</button></div>`;
+    $$('.yn .opt').forEach(b => b.onclick = () => { ans[k] = +b.dataset.v; i++; draw(); });
+    $('#gprev').onclick = () => { i--; draw(); };
+    $('#gskip').onclick = () => { S.gds = null; S.gdsDone = true; finish(S.phqAns); };
+  };
+  const key = e => {
+    if (/input|select|textarea/i.test(e.target.tagName) || i >= GDS.length) return;
+    const k = 'g' + (i + 1);
+    if (/^[yY1]$/.test(e.key)) { ans[k] = 1; i++; draw(); }
+    else if (/^[nN0]$/.test(e.key)) { ans[k] = 0; i++; draw(); }
+    else if (e.key === 'Backspace') { e.preventDefault(); i--; draw(); }
+  };
+  addEventListener('keydown', key);
+  cleanup = () => removeEventListener('keydown', key);
+  draw();
+}
 
 /* ---------- 레이더 차트 ---------- */
 // 임시 기준(검증 전): 바깥쪽일수록 건강한 방향. 문헌의 변화 방향과 지역사회 성인·노인 대략 범위로 0~100 환산
@@ -388,6 +424,7 @@ function resultView(id) {
     <div class="card"><h3>해석</h3><p style="line-height:1.7">${esc(s.phq?.sev || '')} 범위입니다. ${s.phq?.total >= 10 ? '정신건강복지센터나 의료기관 상담을 권합니다.' : s.phq?.total >= 5 ? '2~4주 뒤 다시 측정해 변화를 확인하고, 수면·활동·사회적 교류를 함께 살핍니다.' : '현재 마음 설문은 양호합니다. 정기적으로 측정해 변화를 봅니다.'}${low.length ? ` 음성에서는 <b>${low.join(', ')}</b> 영역이 상대적으로 낮게 나왔습니다. 목소리는 컨디션·녹음 환경의 영향을 받으므로 다음 측정과 비교해 보세요.` : ' 음성 지표는 전반적으로 고르게 나왔습니다.'}</p>
       ${s.model ? `<div class="infobox">음성 모델 위험 확률 ${Math.round(s.model.p * 100)}% (${esc(s.model.name)})</div>` : '<p class="muted" style="font-size:13px">점수는 문헌의 변화 방향과 대략 범위로 환산한 임시 기준(검증 전)이며, 판정 모델은 아직 탑재되지 않았습니다.</p>'}
     </div>
+    ${s.gds ? `<div class="card"><h3>노인우울척도(GDS-15)</h3><p style="font-size:20px;font-weight:600;margin:4px 0">${s.gds.total}점 <span class="muted" style="font-size:14px;font-weight:400">/ 15</span></p><p class="muted" style="font-size:13px">연구 모드에서 측정. 한국판(SGDS-K) 선행연구의 주요우울증 선별 절단점은 8점입니다. 현재 문항 문구는 임시본입니다.</p></div>` : ''}
     <details class="card"><summary><b>세부 음성 지표</b> <span class="muted" style="font-size:13px">${prev ? '(괄호: 지난 측정 대비)' : ''}</span></summary>
       ${s.voice ? `<table class="ft">${FEATURES.map(([k, label, unit, dir, d, mul]) => `<tr><td>${label}<div class="muted" style="font-size:12px">${dir}</div></td><td>${fmt(v[k], d, mul)} ${unit}${delta(k, d, mul)}</td></tr>`).join('')}</table>` : '<p class="muted">유효한 음성이 부족해 지표를 계산하지 못했습니다.</p>'}
       ${s.contrast ? `<p class="muted" style="font-size:13px;margin-top:8px">즐거운 기억과 힘든 기억의 차이: 음높이 변화 ${s.contrast.f0SdSt > 0 ? '+' : ''}${s.contrast.f0SdSt}반음, 조음 속도 ${s.contrast.articRate > 0 ? '+' : ''}${s.contrast.articRate}음절/초</p>` : ''}
@@ -421,6 +458,9 @@ function settingsView() {
       <label class="row" style="margin:8px 0"><input type="checkbox" id="sy" ${st.sync ? 'checked' : ''}> <span>학교 구글 시트로 자동 전송</span></label>
       <div class="muted" style="font-size:13px">전송 대기 ${pending()}건 · 마지막 전송 ${lastSync() ? fmtDate(lastSync(), true) : '-'}</div>
       <div class="row" style="margin-top:10px"><button class="btn ghost" id="save">저장</button><button class="btn line" id="send">지금 보내기</button></div><button class="btn ghost block" id="resend" style="margin-top:8px">이 기기 기록 전체 다시 보내기</button></div>
+    <div class="card"><h3>연구 모드</h3><p class="muted" style="font-size:13px">켜면 PHQ-9 다음에 노인우울척도 단축형(GDS-15, 예/아니오 15문항)을 이어서 합니다. 2차 측정처럼 필요 없는 회차에는 화면에서 건너뛸 수 있습니다.</p>
+      <label class="row" style="margin:8px 0"><input type="checkbox" id="rs" ${st.research ? 'checked' : ''}> <span>연구 모드 켜기(GDS-15 포함)</span></label>
+      <button class="btn ghost" id="rsave">저장</button></div>
     <div class="card"><h3>AI 안내자 미리 보기</h3><p class="muted" style="font-size:13px">대화형 문진에서 안내자가 말하는 영상입니다. 눌러서 바로 들어 보실 수 있습니다.</p>
       <div class="stage" style="height:340px"><div class="av" id="pv"></div><div class="cap" id="pvcap">아래에서 대사를 고르세요.</div></div>
       <div class="opts" id="pvlist"></div></div>
@@ -444,6 +484,7 @@ function settingsView() {
       let h = null;
       $$('#pvlist .opt').forEach(b => b.onclick = () => { h?.stop(); $('#pvcap').textContent = g.text(b.dataset.k); h = g.say(b.dataset.k, why => { if (why === 'error') $('#pvcap').textContent = '재생하지 못했습니다. 인터넷 연결을 확인해 주세요.'; }); });
       const prev = cleanup; cleanup = () => { h?.stop(); g.dispose(); prev?.(); }; } }
+  $('#rsave').onclick = () => { settings.set({ research: $('#rs').checked }); toast($('#rs').checked ? '연구 모드를 켰습니다' : '연구 모드를 껐습니다'); };
   $('#fsave').onclick = () => { settings.set({ fieldMode: $('#fm').value, sttModel: $('#sm').value, endSil: +$('#es').value, barge: $('#bg').checked, autoNext: $('#an').checked }); toast('저장했습니다'); };
   $('#ftts').onclick = async () => { speak('안녕하세요. 온보이스 안내 음성입니다. 지난 2주 동안 어떻게 지내셨는지 몇 가지 여쭤볼게요.'); const n = await ttsName(); $('#fst').textContent = n ? `안내 음성: ${n}` : '이 브라우저에 한국어 음성이 없습니다. 자막으로만 안내합니다.'; };
   $('#fdl').onclick = () => { settings.set({ sttModel: $('#sm').value }); const off = onStt(x => { $('#fst').textContent = x.ready ? `음성 인식 준비됨 · ${x.label}` : x.err ? '음성 인식을 불러오지 못했습니다: ' + x.err : `받는 중 ${x.pct || 0}% · ${x.label || ''}`; if (x.ready || x.err) off(); }); loadSTT($('#sm').value).catch(() => {}); };
@@ -452,8 +493,8 @@ function settingsView() {
   $('#resend').onclick = async () => { sessions.all().forEach(x => { if (!x.scores) { x.scores = scoresOf(x); const v = x.scores.filter(y => y != null); x.profile = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; sessions.save(x); } enqueue(x); }); try { const r = await flush(); toast(`${r.sent}건 전송했습니다`); } catch (e) { toast('전송 실패: ' + e.message); } settingsView(); };
   $('#csv').onclick = () => {
     const keys = FEATURES.map(f => f[0]);
-    const head = ['id', 'time', 'code', 'birthYear', 'sex', 'phq9', 'item9', 'level', ...keys, 'contrast_f0SdSt', 'contrast_articRate'];
-    const rows = sessions.all().map(s => [s.id, new Date(s.time).toISOString(), s.subject.code, s.subject.birthYear || '', s.subject.sex || '', s.phq?.total ?? '', s.phq?.item9 ?? '', s.level, ...keys.map(k => s.voice?.[k] ?? ''), s.contrast?.f0SdSt ?? '', s.contrast?.articRate ?? '']);
+    const head = ['id', 'time', 'code', 'birthYear', 'sex', 'phq9', 'item9', 'level', ...keys, 'contrast_f0SdSt', 'contrast_articRate', 'gds15', ...GDS.map((_, k) => 'gds_q' + (k + 1))];
+    const rows = sessions.all().map(s => [s.id, new Date(s.time).toISOString(), s.subject.code, s.subject.birthYear || '', s.subject.sex || '', s.phq?.total ?? '', s.phq?.item9 ?? '', s.level, ...keys.map(k => s.voice?.[k] ?? ''), s.contrast?.f0SdSt ?? '', s.contrast?.articRate ?? '', s.gds?.total ?? '', ...GDS.map((_, k) => s.gds?.answers?.['g' + (k + 1)] ?? '')]);
     const csv = '﻿' + [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `onvoice-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
   };
@@ -468,6 +509,7 @@ function route() {
   if (a === 'new') return newSession();
   if (a === 'task') return taskView(+b || 0);
   if (a === 'phq') return phqView();
+  if (a === 'gds') return gdsView();
   if (a === 'result') return resultView(b);
   if (a === 'settings') return settingsView();
   if (a !== 'task') closeMic();

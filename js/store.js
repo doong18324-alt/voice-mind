@@ -25,8 +25,8 @@ function rows(s) {
   const result = {
     id: s.id, time: s.time, subjectId: subject.id, subjectCode: s.subject.code, moduleId: 'onvoice', moduleTitle: '온보이스 음성·PHQ-9 선별',
     level: s.level, summary: s.summary, assessor: st.assessor, role: '', studentId: '', dept: '', site: st.site, approved: false,
-    metrics: { voice: s.voice, contrast: s.contrast, tasks: s.tasks, model: s.model || null, phqTotal: s.phq?.total ?? null },
-    flags: s.flags, answers: s.phq?.answers || {}, memo: '', photoIds: []
+    metrics: { voice: s.voice, contrast: s.contrast, tasks: s.tasks, model: s.model || null, phqTotal: s.phq?.total ?? null, gds15: s.gds?.total ?? null },
+    flags: s.flags, answers: { ...(s.phq?.answers || {}), ...(s.gds?.answers || {}) }, memo: '', photoIds: []
   };
   const v = s.voice || {}, sc = s.scores || [], r3 = x => x == null ? '' : Math.round(x * 1000) / 1000;
   const voice = {
