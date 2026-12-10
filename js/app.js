@@ -67,8 +67,9 @@ function newSession() {
       <label class="field"><span>성별</span><select class="input" id="sex"><option value="">선택</option><option value="F">여</option><option value="M">남</option></select></label></div>
       <label class="field"><span>평가자</span><input class="input" id="as" value="${esc(st.assessor)}"></label>
     </div>
-    <div class="infobox">녹음은 약 5분 걸립니다. 조용한 곳에서 휴대폰을 입에서 20~30cm 떨어진 탁자 위에 두세요. 원음은 저장하지 않으며, 음성 지표와 설문 응답만 기록됩니다. 연구에 쓰는 경우 IRB 승인과 연구 동의서가 필요합니다.</div>
-    <label class="row" style="margin:12px 0"><input type="checkbox" id="ok"> <span>측정 목적과 기록 항목을 설명했고 참여자가 동의했습니다.</span></label>
+    <div class="infobox">녹음은 약 5분 걸립니다. 조용한 곳에서 휴대폰을 입에서 20~30cm 떨어진 탁자 위에 두세요. 원음은 저장하지 않으며, 음성 지표와 설문 응답만 기록됩니다. 결과를 연구(판정 모델 개발)에 쓰려면 아래 연구 활용 동의를 따로 받아 주세요.</div>
+    <label class="row" style="margin:12px 0"><input type="checkbox" id="ok"> <span><b>측정 동의(필수)</b> 측정 목적과 기록 항목을 설명했고 참여자가 동의했습니다.</span></label>
+    <label class="row" style="margin:12px 0"><input type="checkbox" id="rc"> <span><b>연구 활용 동의(선택)</b> 음성 지표와 설문 점수를 코드화된 상태로 판정 모델 개발 연구에 쓰는 데 참여자가 서면으로 동의했습니다.</span></label>
     <div id="err"></div>
     <button class="btn primary block" id="go">녹음 시작 준비</button></div>`;
   $('#go').onclick = async () => {
@@ -80,7 +81,7 @@ function newSession() {
     if (errs.length) { $('#err').innerHTML = `<div class="riskbox">확인해 주세요: ${errs.join(', ')}</div>`; return; }
     settings.set({ assessor: $('#as').value.trim() });
     try { await openMic(); } catch (e) { $('#err').innerHTML = '<div class="riskbox">마이크 권한이 필요합니다. 브라우저 설정에서 마이크를 허용해 주세요.</div>'; return; }
-    S = { id: uid(), time: Date.now(), subject: { code, name: $('#name').value.trim(), birthYear: by, sex: $('#sex').value }, tasks: {}, quality: {}, mode: fieldOn() ? 'field' : 'mobile' };
+    S = { id: uid(), time: Date.now(), subject: { code, name: $('#name').value.trim(), birthYear: by, sex: $('#sex').value, research: $('#rc').checked }, tasks: {}, quality: {}, mode: fieldOn() ? 'field' : 'mobile' };
     if (S.mode === 'field') { loadSTT().catch(() => {}); warmGuide(); }
     location.hash = '#/task/0';
   };
@@ -493,8 +494,8 @@ function settingsView() {
   $('#resend').onclick = async () => { sessions.all().forEach(x => { if (!x.scores) { x.scores = scoresOf(x); const v = x.scores.filter(y => y != null); x.profile = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; sessions.save(x); } enqueue(x); }); try { const r = await flush(); toast(`${r.sent}건 전송했습니다`); } catch (e) { toast('전송 실패: ' + e.message); } settingsView(); };
   $('#csv').onclick = () => {
     const keys = FEATURES.map(f => f[0]);
-    const head = ['id', 'time', 'code', 'birthYear', 'sex', 'phq9', 'item9', 'level', ...keys, 'contrast_f0SdSt', 'contrast_articRate', 'gds15', ...GDS.map((_, k) => 'gds_q' + (k + 1))];
-    const rows = sessions.all().map(s => [s.id, new Date(s.time).toISOString(), s.subject.code, s.subject.birthYear || '', s.subject.sex || '', s.phq?.total ?? '', s.phq?.item9 ?? '', s.level, ...keys.map(k => s.voice?.[k] ?? ''), s.contrast?.f0SdSt ?? '', s.contrast?.articRate ?? '', s.gds?.total ?? '', ...GDS.map((_, k) => s.gds?.answers?.['g' + (k + 1)] ?? '')]);
+    const head = ['id', 'time', 'code', 'birthYear', 'sex', 'researchConsent', 'phq9', 'item9', 'level', ...keys, 'contrast_f0SdSt', 'contrast_articRate', 'gds15', ...GDS.map((_, k) => 'gds_q' + (k + 1))];
+    const rows = sessions.all().map(s => [s.id, new Date(s.time).toISOString(), s.subject.code, s.subject.birthYear || '', s.subject.sex || '', s.subject.research ? 1 : 0, s.phq?.total ?? '', s.phq?.item9 ?? '', s.level, ...keys.map(k => s.voice?.[k] ?? ''), s.contrast?.f0SdSt ?? '', s.contrast?.articRate ?? '', s.gds?.total ?? '', ...GDS.map((_, k) => s.gds?.answers?.['g' + (k + 1)] ?? '')]);
     const csv = '﻿' + [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `onvoice-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
   };
