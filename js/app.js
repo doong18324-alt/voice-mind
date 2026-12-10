@@ -49,7 +49,7 @@ function home() {
       <h1>목소리로<br><span class="grad">마음을 살핍니다.</span></h1>
     </section>
     <a class="btn primary block" href="#/new">새 측정 시작</a>
-    <div class="grid g3" style="margin-top:14px"><div class="kpi"><div class="k">측정</div><div class="v">${all.length}<small>회</small></div></div><div class="kpi"><div class="k">참여자</div><div class="v">${new Set(all.map(s => s.subject.code)).size}<small>명</small></div></div><div class="kpi"><div class="k">전송 대기</div><div class="v">${pending()}<small>건</small></div></div></div>
+    <div class="grid g3 stats"><div class="kpi"><div class="k">측정</div><div class="v">${all.length}<small>회</small></div></div><div class="kpi"><div class="k">참여자</div><div class="v">${new Set(all.map(s => s.subject.code)).size}<small>명</small></div></div><div class="kpi"><div class="k">전송 대기</div><div class="v">${pending()}<small>건</small></div></div></div>
     <div class="sechead"><h3>최근 측정</h3><a href="#/settings">설정</a></div>
     <div class="card list">${all.slice(0, 30).map(s => `<a class="it" href="#/result/${s.id}" style="color:inherit"><div class="grow"><div class="ttl">${esc(s.subject.code)}${s.subject.name ? ' · ' + esc(s.subject.name) : ''} <span class="badge ${lvCls(s.level)}">${lvLabel(s.level)}</span></div><div class="sub">${fmtDate(s.time, true)} · ${esc(s.summary)}</div></div></a>`).join('') || '<p class="muted">아직 측정 기록이 없습니다.</p>'}</div>
   </div>`;

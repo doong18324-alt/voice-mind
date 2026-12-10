@@ -213,3 +213,7 @@ canvas.spark{width:100%;height:48px;display:block;margin:6px 0}
 
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{.top,.tabs,.noprint{display:none!important}body{background:#fff;padding:0}.card{break-inside:avoid;box-shadow:none;border:1px solid #ddd}}
+.stats{margin-top:14px;gap:10px}
+.stats .kpi{text-align:center;padding:12px 8px;border-radius:16px}
+.stats .kpi .v{font-size:26px;margin-top:2px}
+.stats .kpi .v small{font-size:14px;margin-left:2px}
