@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="성인 ADHD 선별: 설문 6문항과 말하기 3분">
+<title>성인 ADHD 선별</title>
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="stylesheet" href="../css/app.css">
+<style>
+:root{--blue:#0a7f86;--blue2:#0c949c}
+@media(prefers-color-scheme:dark){:root{--blue:#35c2c9;--blue2:#5fd3d9}}
+.wrap>h1{margin:4px 0 14px}
+.wrap>.card{margin-bottom:16px}
+.steps{display:flex;gap:6px;margin:8px 0 22px}
+.steps i{flex:1;height:4px;border-radius:2px;background:var(--fill2)}
+.steps i.done{background:var(--blue)}
+.qcard{padding:24px 28px}
+.qcard .qno{font-size:13px;font-weight:700;color:var(--blue);margin-bottom:6px}
+.qcard .ql{font-size:24px;font-weight:600;line-height:1.45;margin-bottom:18px}
+.qcard .opt{font-size:19px;padding:14px 20px;border-radius:16px}
+.qcard .row{margin-top:16px}
+.pcard{padding:24px 28px}
+.prompt{font-size:22px;font-weight:500;line-height:1.7;margin:8px 0 0}
+.card.center{padding:30px 28px 24px}
+.recbtn{width:96px;height:96px;border-radius:50%;border:0;background:#ff3b30;color:#fff;font-size:17px;font-weight:700;margin:4px auto 24px;display:block;box-shadow:0 8px 24px rgba(255,59,48,.3);cursor:pointer}
+.recbtn.on{animation:pulse 1.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,59,48,.45)}70%{box-shadow:0 0 0 18px rgba(255,59,48,0)}100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}}
+.meter{height:10px;border-radius:6px;background:var(--fill2);overflow:hidden;margin:0 0 16px}
+.meter i{display:block;height:100%;width:0;background:var(--blue);transition:width .08s}
+.ft{width:100%;border-collapse:collapse;font-size:16px}
+.ft td{padding:9px 4px;border-bottom:1px solid rgba(127,127,127,.18);vertical-align:top}
+.ft td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.infobox{line-height:1.6}
+</style>
+</head>
+<body>
+<header class="top"><a class="brand" href="#/">성인 ADHD 선별</a><span class="sp"></span></header>
+<main id="view"></main>
+<noscript><div class="wrap"><p>자바스크립트를 켜야 사용할 수 있습니다.</p></div></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
